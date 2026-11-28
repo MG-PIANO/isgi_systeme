@@ -802,6 +802,7 @@ $db = Database::getInstance()->getConnection();
                 <div class="formation-category">
                     <h3>Droit</h3>
                     <ul>
+                        <li><i class="fas fa-landmark"></i> Droit public</li>
                         <li><i class="fas fa-balance-scale"></i> Droit civil</li>
                         <li><i class="fas fa-gavel"></i> Droit commercial et immobilier</li>
                         <li><i class="fas fa-briefcase"></i> Droit des affaires</li>

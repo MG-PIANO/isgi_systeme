@@ -1752,6 +1752,7 @@ try {
                 } else if (domaine === 'Droit') {
                     if (cycle === 'Licence') {
                         options = `
+                            <option value="Droit Public">Droit Public</option>
                             <option value="Droit des Affaires">Droit des Affaires</option>
                             <option value="Droit International">Droit International</option>
                         `;

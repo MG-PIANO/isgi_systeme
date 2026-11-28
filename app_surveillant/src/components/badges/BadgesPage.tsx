@@ -35,10 +35,14 @@ export const BadgesPage: React.FC = () => {
 
   const etudiantsFiltres = useMemo(() => {
     return etudiants.filter((e) => {
-      const matchRech = 
-        e.nom.toLowerCase().includes(recherche.toLowerCase()) ||
-        e.prenom.toLowerCase().includes(recherche.toLowerCase()) ||
-        e.matricule.toLowerCase().includes(recherche.toLowerCase());
+      const q = recherche.toLowerCase().trim();
+      const matchRech = !q ||
+        e.nom.toLowerCase().includes(q) ||
+        e.prenom.toLowerCase().includes(q) ||
+        e.matricule.toLowerCase().includes(q) ||
+        (e.filiere && e.filiere.toLowerCase().includes(q)) ||
+        (e.rentree && e.rentree.toLowerCase().includes(q)) ||
+        (e.type_etudiant && e.type_etudiant.toLowerCase().includes(q));
 
       const classeEtud = e.classe_nom || e.filiere;
       const matchClasse = filtreClasse === 'tous' || classeEtud === filtreClasse;

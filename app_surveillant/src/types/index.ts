@@ -17,6 +17,8 @@ export interface Etudiant {
   qr_code_data?: string;
   nom_tuteur?: string;
   telephone_tuteur?: string;
+  rentree?: 'octobre' | 'janvier' | string;
+  type_etudiant?: 'normal' | 'boursier' | string;
 }
 
 export type ScanActionType = 'arrivee' | 'sortie_tour' | 'retour' | 'depart';

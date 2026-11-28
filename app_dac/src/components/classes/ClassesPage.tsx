@@ -56,6 +56,7 @@ const FILIERES_PAR_OPTION: Record<string, string[]> = {
     "Administration des Bases de Données"
   ],
   "Droit privé et international": [
+    "Droit public",
     "Droit civil",
     "Droit commercial et immobilier",
     "Droit des affaires",

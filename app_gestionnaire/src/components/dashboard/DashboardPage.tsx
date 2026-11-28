@@ -5,6 +5,7 @@ import { db } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { syncData } from '../../db/sync';
 
+// PAS DE DONNEES FICTIVES.DONNEES DE LA BASE DE DONNEES
 const chartData = [
   { name: 'Juin', inscriptions: 120 },
   { name: 'Juil', inscriptions: 250 },
@@ -19,7 +20,13 @@ export default function DashboardPage() {
 
   const totalEtudiants = useLiveQuery(() => db.etudiants.count(), []) || 0;
   const paiements = useLiveQuery(() => db.paiements.toArray(), []) || [];
-  const totalRevenus = paiements.reduce((acc, p) => acc + Number(p.montant || 0), 0);
+  
+  const now = new Date();
+  const isSameDay = (d1: Date, d2: Date) => 
+    d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
+  const recettesJour = paiements
+    .filter(p => (p.statut === 'Réussi' || !p.statut) && isSameDay(new Date(p.created_at || p.last_modified_at || Date.now()), now))
+    .reduce((acc, p) => acc + Number(p.montant || 0), 0);
   
   const pendingSyncEtudiants = useLiveQuery(() => db.etudiants.where('is_synced').equals(0).count(), []) || 0;
   const pendingSyncPaiements = useLiveQuery(() => db.paiements.where('is_synced').equals(0).count(), []) || 0;
@@ -74,13 +81,13 @@ export default function DashboardPage() {
             <div className="w-12 h-12 bg-secondary-container text-on-secondary-container rounded-xl flex items-center justify-center">
               <TrendingUp className="w-6 h-6" />
             </div>
-            <span className="text-xs font-semibold bg-tertiary-container text-on-tertiary-container px-2 py-1 rounded-md">
-              Total
+            <span className="text-xs font-semibold bg-primary-container text-on-primary-container px-2 py-1 rounded-md">
+              Aujourd'hui
             </span>
           </div>
           <div>
-            <p className="text-on-surface-variant text-sm font-medium">Revenus (Total)</p>
-            <p className="text-3xl font-bold text-on-surface mt-1">{totalRevenus.toLocaleString('fr-FR')} FCFA</p>
+            <p className="text-on-surface-variant text-sm font-medium">Recettes du Jour</p>
+            <p className="text-3xl font-bold text-on-surface mt-1">{recettesJour.toLocaleString('fr-FR')} FCFA</p>
           </div>
         </div>
 

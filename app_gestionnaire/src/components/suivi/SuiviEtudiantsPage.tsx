@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 const NIVEAUX = ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"];
 const OPTIONS = [
   "Gestion et Administration",
+  "Droit privé et international",
   "Informatique et Technologies",
   "Ingénierie et Sciences Appliquées",
   "Design et Multimédia"
@@ -18,6 +19,9 @@ const FILIERES_PAR_OPTION: Record<string, string[]> = {
     "Banque et microfinance", "Assurance", "Gestion des projets", "Logistique et Transport",
     "Douane et transit", "Gestion des ressources humaines", "Assistant de direction",
     "Hôtellerie et tourisme", "Gestion et administration de l'éducation", "Sciences politiques"
+  ],
+  "Droit privé et international": [
+    "Droit public", "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
   ],
   "Informatique et Technologies": [
     "Génie logiciel et système d'information", "Réseau informatique et télécommunication",
@@ -64,6 +68,8 @@ export const SuiviEtudiantsPage = () => {
   const [filiereFilter, setFiliereFilter] = useState('');
   const [optionFilter, setOptionFilter] = useState('');
   const [vagueFilter, setVagueFilter] = useState('');
+  const [rentreeFilter, setRentreeFilter] = useState('');
+  const [typeEtudiantFilter, setTypeEtudiantFilter] = useState('');
   const [documentFilters, setDocumentFilters] = useState<Record<string, boolean>>({});
   
   const [viewingEtudiant, setViewingEtudiant] = useState<any>(null);
@@ -82,12 +88,17 @@ export const SuiviEtudiantsPage = () => {
         const matchSearch = !searchTerm || 
           etudiant.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
           etudiant.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          etudiant.matricule.toLowerCase().includes(searchTerm.toLowerCase());
+          etudiant.matricule.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (etudiant.filiere && etudiant.filiere.toLowerCase().includes(searchTerm.toLowerCase())) ||
+          (etudiant.rentree && etudiant.rentree.toLowerCase().includes(searchTerm.toLowerCase())) ||
+          (etudiant.type_etudiant && etudiant.type_etudiant.toLowerCase().includes(searchTerm.toLowerCase()));
 
         // Basic filters
         const matchNiveau = !niveauFilter || etudiant.niveau === niveauFilter;
         const matchFiliere = !filiereFilter || etudiant.filiere === filiereFilter;
         const matchOption = !optionFilter || etudiant.option === optionFilter;
+        const matchRentree = !rentreeFilter || (etudiant.rentree && etudiant.rentree.toUpperCase() === rentreeFilter.toUpperCase());
+        const matchTypeEtudiant = !typeEtudiantFilter || (etudiant.type_etudiant && etudiant.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
         const matchVague = !vagueFilter || (
           vagueFilter === 'Soir'
             ? etudiant.vague?.toLowerCase().includes('soir')
@@ -114,10 +125,10 @@ export const SuiviEtudiantsPage = () => {
           }
         }
 
-        return matchSearch && matchNiveau && matchFiliere && matchOption && matchVague && matchDocs;
+        return matchSearch && matchNiveau && matchFiliere && matchOption && matchRentree && matchTypeEtudiant && matchVague && matchDocs;
       })
       .sort((a, b) => a.matricule.localeCompare(b.matricule));
-  }, [etudiants, searchTerm, niveauFilter, filiereFilter, optionFilter, vagueFilter, documentFilters]);
+  }, [etudiants, searchTerm, niveauFilter, filiereFilter, optionFilter, rentreeFilter, typeEtudiantFilter, vagueFilter, documentFilters]);
 
   const handleExport = () => {
     const data = filteredEtudiants.map(e => ({
@@ -234,6 +245,34 @@ export const SuiviEtudiantsPage = () => {
                 <option value="">Toutes les vagues</option>
                 <option value="Jour">☀️ Cours du Jour</option>
                 <option value="Soir">🌙 Cours du Soir</option>
+              </select>
+            </div>
+
+            {/* Rentrée */}
+            <div>
+              <label className="block text-sm font-medium text-on-surface mb-1">Rentrée</label>
+              <select
+                value={rentreeFilter}
+                onChange={(e) => setRentreeFilter(e.target.value)}
+                className="w-full p-2 rounded-xl border border-outline-variant bg-transparent focus:ring-2 focus:ring-primary focus:border-primary outline-none"
+              >
+                <option value="">Toutes les rentrées</option>
+                <option value="OCTOBRE">Rentrée d'Octobre</option>
+                <option value="JANVIER">Rentrée de Janvier</option>
+              </select>
+            </div>
+
+            {/* Type d'étudiant */}
+            <div>
+              <label className="block text-sm font-medium text-on-surface mb-1">Type d'étudiant</label>
+              <select
+                value={typeEtudiantFilter}
+                onChange={(e) => setTypeEtudiantFilter(e.target.value)}
+                className="w-full p-2 rounded-xl border border-outline-variant bg-transparent focus:ring-2 focus:ring-primary focus:border-primary outline-none"
+              >
+                <option value="">Tous les types</option>
+                <option value="NORMAL">Normal</option>
+                <option value="BOURSIER">Boursier</option>
               </select>
             </div>
 

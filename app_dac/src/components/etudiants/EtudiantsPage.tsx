@@ -92,7 +92,7 @@ const OPTION_FILIERES: Record<string, string[]> = {
     "Droit international des affaires", "Logistique et transport", "Administration publique-privée", "Banque et Assurance"
   ],
   "Droit privé et international": [
-    "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
+    "Droit public", "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
   ],
   "Technologie": [
     "Réseaux Informatiques", "Télécommunications et fibre optique", "Maintenance informatique",
@@ -147,6 +147,8 @@ export const EtudiantsPage: React.FC = () => {
   const [optionFilter, setOptionFilter] = useState('');
   const [filiereFilter, setFiliereFilter] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
+  const [rentreeFilter, setRentreeFilter] = useState('');
+  const [typeEtudiantFilter, setTypeEtudiantFilter] = useState('');
 
   // Filtres Pièces & Documents du dossier
   const [dossierFilter, setDossierFilter] = useState<'' | 'complet' | 'incomplet'>('');
@@ -238,6 +240,10 @@ export const EtudiantsPage: React.FC = () => {
           etudiant.matricule.toLowerCase().includes(q) ||
           etudiant.nom.toLowerCase().includes(q) ||
           etudiant.prenom.toLowerCase().includes(q) ||
+          (etudiant.filiere && etudiant.filiere.toLowerCase().includes(q)) ||
+          (etudiant.option && etudiant.option.toLowerCase().includes(q)) ||
+          (etudiant.rentree && etudiant.rentree.toLowerCase().includes(q)) ||
+          (etudiant.type_etudiant && etudiant.type_etudiant.toLowerCase().includes(q)) ||
           (etudiant.telephone && etudiant.telephone.toLowerCase().includes(q)) ||
           (etudiant.email && etudiant.email.toLowerCase().includes(q));
 
@@ -250,6 +256,8 @@ export const EtudiantsPage: React.FC = () => {
         const matchOption  = !optionFilter  || etudiant.option === optionFilter;
         const matchFiliere = !filiereFilter || etudiant.filiere === filiereFilter;
         const matchStatut  = !statutFilter  || (etudiant.statut || 'Inscrit') === statutFilter;
+        const matchRentree = !rentreeFilter || (etudiant.rentree && etudiant.rentree.toUpperCase() === rentreeFilter.toUpperCase());
+        const matchTypeEtudiant = !typeEtudiantFilter || (etudiant.type_etudiant && etudiant.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
 
         const stats = getDossierStats(etudiant);
 
@@ -266,10 +274,10 @@ export const EtudiantsPage: React.FC = () => {
           }
         }
 
-        return matchSearch && matchVague && matchNiveau && matchOption && matchFiliere && matchStatut;
+        return matchSearch && matchVague && matchNiveau && matchOption && matchFiliere && matchStatut && matchRentree && matchTypeEtudiant;
       })
       .sort((a, b) => a.matricule.localeCompare(b.matricule)),
-    [etudiants, searchTerm, vagueFilter, niveauFilter, optionFilter, filiereFilter, statutFilter, dossierFilter, activeDocKeys]
+    [etudiants, searchTerm, vagueFilter, niveauFilter, optionFilter, filiereFilter, statutFilter, rentreeFilter, typeEtudiantFilter, dossierFilter, activeDocKeys]
   );
 
   // ---- Actions ----
@@ -709,6 +717,8 @@ export const EtudiantsPage: React.FC = () => {
                   setOptionFilter('');
                   setFiliereFilter('');
                   setStatutFilter('');
+                  setRentreeFilter('');
+                  setTypeEtudiantFilter('');
                   setDossierFilter('');
                   setDocumentFilters({});
                   setDocSearchFilter('');
@@ -816,6 +826,32 @@ export const EtudiantsPage: React.FC = () => {
                 <option value="En attente">En attente</option>
                 <option value="Suspendu">Suspendu</option>
                 <option value="Diplômé">Diplômé</option>
+              </select>
+            </div>
+
+            <div>
+              <label className={labelClass}>Rentrée</label>
+              <select
+                value={rentreeFilter}
+                onChange={(e) => setRentreeFilter(e.target.value)}
+                className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
+              >
+                <option value="">Toutes les rentrées</option>
+                <option value="OCTOBRE">Rentrée d'Octobre</option>
+                <option value="JANVIER">Rentrée de Janvier</option>
+              </select>
+            </div>
+
+            <div>
+              <label className={labelClass}>Type d'étudiant</label>
+              <select
+                value={typeEtudiantFilter}
+                onChange={(e) => setTypeEtudiantFilter(e.target.value)}
+                className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
+              >
+                <option value="">Tous les types</option>
+                <option value="NORMAL">Normal</option>
+                <option value="BOURSIER">Boursier</option>
               </select>
             </div>
 

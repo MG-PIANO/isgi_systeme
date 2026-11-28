@@ -13,7 +13,7 @@ const OPTION_FILIERES: Record<string, string[]> = {
     "Droit international des affaires", "Logistique et transport", "Administration publique-privée", "Banque et Assurance"
   ],
   "Droit privé et international": [
-    "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
+    "Droit public", "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
   ],
   "Technologie": [
     "Réseaux Informatiques", "Télécommunications et fibre optique", "Maintenance informatique",
@@ -40,7 +40,8 @@ const NIVEAUX: Record<string, string[]> = {
 
 export default function InscriptionsPage() {
   const [searchTerm, setSearchTerm] = useState('');
-  const [statutFilter] = useState('');
+  const [rentreeFilter, setRentreeFilter] = useState('');
+  const [typeEtudiantFilter, setTypeEtudiantFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
 
@@ -82,12 +83,21 @@ export default function InscriptionsPage() {
   const etudiants = useLiveQuery(() => db.etudiants.toArray(), []);
 
   const filteredEtudiants = etudiants?.filter(e => {
-    const matchesSearch = 
-      e.nom.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      e.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      e.matricule.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatut = statutFilter ? e.type_etudiant === statutFilter : true;
-    return matchesSearch && matchesStatut;
+    const q = searchTerm.toLowerCase().trim();
+    const matchesSearch = !q || 
+      e.nom.toLowerCase().includes(q) || 
+      e.prenom.toLowerCase().includes(q) ||
+      e.matricule.toLowerCase().includes(q) ||
+      (e.filiere && e.filiere.toLowerCase().includes(q)) ||
+      (e.option && e.option.toLowerCase().includes(q)) ||
+      (e.rentree && e.rentree.toLowerCase().includes(q)) ||
+      (e.type_etudiant && e.type_etudiant.toLowerCase().includes(q)) ||
+      (e.telephone && e.telephone.toLowerCase().includes(q));
+
+    const matchRentree = !rentreeFilter || (e.rentree && e.rentree.toUpperCase() === rentreeFilter.toUpperCase());
+    const matchTypeEtudiant = !typeEtudiantFilter || (e.type_etudiant && e.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
+
+    return matchesSearch && matchRentree && matchTypeEtudiant;
   }) || [];
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -342,16 +352,39 @@ export default function InscriptionsPage() {
 
       <div className="bg-surface-container rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
         {/* Filters */}
-        <div className="p-4 border-b border-outline-variant flex flex-col md:flex-row gap-4">
+        <div className="p-4 border-b border-outline-variant flex flex-col md:flex-row gap-4 items-stretch md:items-center">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-on-surface-variant" />
             <input 
               type="text" 
-              placeholder="Rechercher par nom, prénom ou matricule..." 
-              className="w-full pl-10 pr-4 py-2 bg-surface-container-highest border-none rounded-full focus:ring-2 focus:ring-primary text-on-surface"
+              placeholder="Rechercher par nom, prénom, matricule, filière..." 
+              className="w-full pl-10 pr-4 py-2 bg-surface-container-highest border-none rounded-full focus:ring-2 focus:ring-primary text-on-surface outline-none text-sm"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <select
+              value={rentreeFilter}
+              onChange={(e) => setRentreeFilter(e.target.value)}
+              className="px-3 py-2 bg-surface-container-highest border-none rounded-xl text-on-surface text-sm font-medium focus:ring-2 focus:ring-primary outline-none"
+            >
+              <option value="">Toutes les rentrées</option>
+              <option value="OCTOBRE">Rentrée d'Octobre</option>
+              <option value="JANVIER">Rentrée de Janvier</option>
+            </select>
+            <select
+              value={typeEtudiantFilter}
+              onChange={(e) => setTypeEtudiantFilter(e.target.value)}
+              className="px-3 py-2 bg-surface-container-highest border-none rounded-xl text-on-surface text-sm font-medium focus:ring-2 focus:ring-primary outline-none"
+            >
+              <option value="">Tous types</option>
+              <option value="NORMAL">Normal</option>
+              <option value="BOURSIER">Boursier</option>
+            </select>
+            <span className="text-sm font-medium text-on-surface-variant whitespace-nowrap px-2">
+              {filteredEtudiants.length} étudiant(s)
+            </span>
           </div>
         </div>
 
