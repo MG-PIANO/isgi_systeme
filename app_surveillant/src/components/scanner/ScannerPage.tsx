@@ -21,12 +21,14 @@ import {
 import { 
   db, 
   sauvegarderPointage, 
+  sauvegarderPointagePersonnel,
   getPointageEtudiantJour, 
+  getPointagePersonnelJour,
   rechercherEtudiants,
   synchroniserAvecSupabase 
 } from '../../db/db';
-import { extraireMatriculeDepuisQR, traiterScanEtudiant } from '../../services/scanEngine';
-import type { Etudiant, PointageAcces, ScanProcessResult } from '../../types';
+import { extraireMatriculeDepuisQR, traiterScanEtudiant, traiterScanPersonnel } from '../../services/scanEngine';
+import type { Etudiant, Personnel, PointageAcces, PointagePersonnel, ScanProcessResult } from '../../types';
 import { formaterHeure } from '../../lib/utils';
 
 interface ScannerPageProps {
@@ -35,12 +37,25 @@ interface ScannerPageProps {
 }
 
 export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveillantNom }) => {
+  const [modeScan, setModeScan] = useState<'etudiants' | 'personnel'>('etudiants');
   const [saisieTexte, setSaisieTexte] = useState('');
   const [etudiantsList, setEtudiantsList] = useState<Etudiant[]>([]);
+  const [personnelList, setPersonnelList] = useState<Personnel[]>([]);
   const [suggestions, setSuggestions] = useState<Etudiant[]>([]);
+  const [suggestionsPersonnel, setSuggestionsPersonnel] = useState<Personnel[]>([]);
   const [suggestionsOuvertes, setSuggestionsOuvertes] = useState(false);
   const [etudiantsMultiples, setEtudiantsMultiples] = useState<Etudiant[] | null>(null);
   const [resultatDernierScan, setResultatDernierScan] = useState<ScanProcessResult | null>(null);
+  const [resultatScanPersonnel, setResultatScanPersonnel] = useState<{
+    success: boolean;
+    message: string;
+    action: string;
+    personnel: Personnel;
+    pointage: PointagePersonnel;
+    isFirstScanToday: boolean;
+    estEnRetard: boolean;
+    timestamp: string;
+  } | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [sonActif, setSonActif] = useState(true);
   const [messageErreur, setMessageErreur] = useState<string | null>(null);
@@ -52,26 +67,29 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
   const streamRef = useRef<MediaStream | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Charger les étudiants et paramètres
+  // Charger les étudiants, le personnel et paramètres
   const rechargerEtudiants = async (forcerSync: boolean = false) => {
     try {
       if (forcerSync) setChargementSync(true);
 
-      // 1. Lire d'abord les étudiants locaux
+      // 1. Lire d'abord les étudiants locaux et personnel
       let etuds = await db.etudiants.toArray();
+      let pers = await db.personnel.toArray();
 
-      // 2. Si la base locale est vide ou si l'utilisateur demande une sync forcée, contacter Supabase
-      if (etuds.length === 0 || forcerSync) {
+      // 2. Si la base locale est vide ou si forcerSync, contacter Supabase
+      if (etuds.length === 0 || pers.length === 0 || forcerSync) {
         await synchroniserAvecSupabase();
         etuds = await db.etudiants.toArray();
+        pers = await db.personnel.toArray();
       }
 
       setEtudiantsList(etuds);
+      setPersonnelList(pers);
 
       const paramHeure = await db.parametres.get('heure_limite_arrivee');
       if (paramHeure) setHeureLimite(paramHeure.valeur);
     } catch (err) {
-      console.error('Erreur chargement étudiants:', err);
+      console.error('Erreur chargement données:', err);
     } finally {
       setChargementSync(false);
     }
@@ -98,30 +116,44 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
     const texte = saisieTexte.trim();
     if (texte.length < 2) {
       setSuggestions([]);
+      setSuggestionsPersonnel([]);
       setSuggestionsOuvertes(false);
       return;
     }
 
     const t = texte.toLowerCase();
-    const resultats = etudiantsList.filter((e) => {
-      const mat = (e.matricule || '').toLowerCase();
-      const nom = (e.nom || '').toLowerCase();
-      const prenom = (e.prenom || '').toLowerCase();
-      const complet1 = `${nom} ${prenom}`;
-      const complet2 = `${prenom} ${nom}`;
 
-      return (
-        mat.includes(t) ||
-        nom.includes(t) ||
-        prenom.includes(t) ||
-        complet1.includes(t) ||
-        complet2.includes(t)
-      );
-    }).slice(0, 8); // Max 8 suggestions
-
-    setSuggestions(resultats);
-    setSuggestionsOuvertes(resultats.length > 0);
-  }, [saisieTexte, etudiantsList]);
+    if (modeScan === 'personnel') {
+      const resultats = personnelList.filter((p) => {
+        const mat = (p.matricule || '').toLowerCase();
+        const nom = (p.nom || '').toLowerCase();
+        const prenom = (p.prenom || '').toLowerCase();
+        const complet1 = `${nom} ${prenom}`;
+        const complet2 = `${prenom} ${nom}`;
+        const role = (p.role_administratif || '').toLowerCase();
+        return mat.includes(t) || nom.includes(t) || prenom.includes(t) || complet1.includes(t) || complet2.includes(t) || role.includes(t);
+      }).slice(0, 8);
+      setSuggestionsPersonnel(resultats);
+      setSuggestionsOuvertes(resultats.length > 0);
+    } else {
+      const resultats = etudiantsList.filter((e) => {
+        const mat = (e.matricule || '').toLowerCase();
+        const nom = (e.nom || '').toLowerCase();
+        const prenom = (e.prenom || '').toLowerCase();
+        const complet1 = `${nom} ${prenom}`;
+        const complet2 = `${prenom} ${nom}`;
+        return (
+          mat.includes(t) ||
+          nom.includes(t) ||
+          prenom.includes(t) ||
+          complet1.includes(t) ||
+          complet2.includes(t)
+        );
+      }).slice(0, 8);
+      setSuggestions(resultats);
+      setSuggestionsOuvertes(resultats.length > 0);
+    }
+  }, [saisieTexte, etudiantsList, personnelList, modeScan]);
 
   // Émission d'un son synthétique agréable (Web Audio API)
   const jouerBip = (type: 'arrivee' | 'retard' | 'tour' | 'erreur') => {
@@ -164,6 +196,33 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
     } catch {
       // Ignorer si audio restreint
     }
+  };
+
+  // Traiter le pointage d'un personnel (enseignant ou administratif)
+  const pointerPersonnel = async (pers: Personnel) => {
+    setMessageErreur(null);
+    setSuggestionsOuvertes(false);
+    setEtudiantsMultiples(null);
+
+    const pointageExistant = await getPointagePersonnelJour(pers.matricule);
+    const resultat = traiterScanPersonnel(pers, pointageExistant, {
+      appareil: 'pc',
+      surveillantId,
+      surveillantNom,
+      heureLimiteArrivee: heureLimite
+    });
+
+    await sauvegarderPointagePersonnel(resultat.pointage);
+    setResultatScanPersonnel(resultat);
+    setResultatDernierScan(null);
+    setSaisieTexte('');
+
+    if (resultat.action === 'arrivee') {
+      jouerBip(resultat.estEnRetard ? 'retard' : 'arrivee');
+    } else {
+      jouerBip('tour');
+    }
+    inputRef.current?.focus();
   };
 
   // Traiter le pointage d'un étudiant déjà identifié
@@ -210,10 +269,36 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
     const texteNettoye = valeurBrute.trim();
     if (!texteNettoye) return;
 
-    // 1. Tenter d'extraire un matricule formel (ex: ETUDIANT:ISGI-2025... ou ISGI-2026-0001)
+    // 1. Tenter d'extraire un matricule formel (ex: ETUDIANT:ISGI-2025... ou PERSONNEL:PERS-001 ou ISGI-2026-0001)
     const matriculeExtrait = extraireMatriculeDepuisQR(texteNettoye);
 
-    // 2. Si le texte est un matricule connu ou exact
+    // 2. Vérifier si c'est un membre du personnel
+    const personnelTrouve = personnelList.find(
+      (p) => p.matricule.toLowerCase() === matriculeExtrait.toLowerCase() ||
+             p.matricule.toLowerCase() === texteNettoye.toLowerCase()
+    );
+
+    if (personnelTrouve || modeScan === 'personnel') {
+      if (personnelTrouve) {
+        await pointerPersonnel(personnelTrouve);
+        return;
+      }
+      // Recherche textuelle personnel
+      const pMatch = personnelList.filter(p => 
+        p.nom.toLowerCase().includes(texteNettoye.toLowerCase()) ||
+        p.prenom.toLowerCase().includes(texteNettoye.toLowerCase()) ||
+        (p.matricule && p.matricule.toLowerCase().includes(texteNettoye.toLowerCase()))
+      );
+      if (pMatch.length === 1) {
+        await pointerPersonnel(pMatch[0]);
+        return;
+      } else if (pMatch.length > 1) {
+        setMessageErreur(`Plusieurs membres du personnel correspondent. Sélectionnez-en un ci-dessus.`);
+        return;
+      }
+    }
+
+    // 3. Si le texte est un matricule étudiant connu ou exact
     let etudiantTrouve = etudiantsList.find(
       (e) => e.matricule.toLowerCase() === matriculeExtrait.toLowerCase()
     );
@@ -223,7 +308,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
       return;
     }
 
-    // 3. Recherche élargie par NOM, PRÉNOM ou MATRICULE (dans Dexie ou Supabase)
+    // 4. Recherche élargie par NOM, PRÉNOM ou MATRICULE (dans Dexie ou Supabase)
     const resultats = await rechercherEtudiants(texteNettoye);
 
     if (resultats.length === 1) {
@@ -350,6 +435,34 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Colonne GAUCHE : Zone de Scan & Recherche */}
         <div className="lg:col-span-6 space-y-6">
+          {/* Onglets de sélection du Mode : Étudiants vs Personnel GRH */}
+          <div className="flex p-1 rounded-2xl bg-slate-900 border border-slate-700/80 max-w-md">
+            <button
+              type="button"
+              onClick={() => { setModeScan('etudiants'); setResultatScanPersonnel(null); inputRef.current?.focus(); }}
+              className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                modeScan === 'etudiants'
+                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <User className="w-4 h-4" />
+              <span>Étudiants ({etudiantsList.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setModeScan('personnel'); setResultatDernierScan(null); inputRef.current?.focus(); }}
+              className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                modeScan === 'personnel'
+                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Building2 className="w-4 h-4" />
+              <span>Personnel Enseignant & Admin ({personnelList.length})</span>
+            </button>
+          </div>
+
           {/* Formulaire de Saisie / Douchette / Recherche par Nom */}
           <div ref={containerRef} className="p-6 rounded-2xl bg-slate-800/60 border border-slate-700/60 shadow-xl space-y-4 relative">
             <div className="flex items-center justify-between">
@@ -404,7 +517,45 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
             </form>
 
             {/* Menu Déroulant des Suggestions Dynamiques en Direct */}
-            {suggestionsOuvertes && suggestions.length > 0 && (
+            {suggestionsOuvertes && modeScan === 'personnel' && suggestionsPersonnel.length > 0 && (
+              <div className="absolute left-6 right-6 top-[102px] z-50 bg-slate-900/95 backdrop-blur-md border border-indigo-500/40 rounded-xl shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-800">
+                <div className="px-3.5 py-2 text-[11px] font-semibold text-slate-400 bg-slate-950/60 flex items-center justify-between">
+                  <span>Personnel correspondant ({suggestionsPersonnel.length}) :</span>
+                  <span className="text-[10px] text-indigo-400">Cliquez pour enregistrer la présence</span>
+                </div>
+                {suggestionsPersonnel.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pointerPersonnel(p)}
+                    className="w-full text-left px-4 py-3 hover:bg-indigo-600/20 flex items-center justify-between gap-3 transition-colors group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                        {p.nom.charAt(0)}{p.prenom.charAt(0)}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-white group-hover:text-indigo-300">
+                          {p.nom} {p.prenom}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {p.type_personnel === 'enseignant' ? 'Enseignant' : `Administratif (${p.role_administratif || 'Agent'})`}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-indigo-400 border border-slate-700">
+                        {p.matricule}
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-indigo-400 transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Menu Déroulant des Suggestions Dynamiques en Direct */}
+            {suggestionsOuvertes && modeScan === 'etudiants' && suggestions.length > 0 && (
               <div className="absolute left-6 right-6 top-[102px] z-50 bg-slate-900/95 backdrop-blur-md border border-blue-500/40 rounded-xl shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-800">
                 <div className="px-3.5 py-2 text-[11px] font-semibold text-slate-400 bg-slate-950/60 flex items-center justify-between">
                   <span>Résultats correspondants ({suggestions.length}) :</span>
@@ -551,7 +702,80 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({ surveillantId, surveil
 
         {/* Colonne DROITE : Grand Écran de Validation Immédiat */}
         <div className="lg:col-span-6">
-          {resultatDernierScan ? (
+          {resultatScanPersonnel ? (
+            <div className="p-6 rounded-2xl bg-slate-800/80 border border-indigo-500/50 shadow-2xl space-y-6 animate-fadeIn">
+              {/* Badge d'action personnel */}
+              <div className={`p-4 rounded-xl text-center font-bold text-base flex items-center justify-center gap-2.5 shadow-lg ${
+                resultatScanPersonnel.action === 'arrivee'
+                  ? resultatScanPersonnel.estEnRetard
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+              }`}>
+                {resultatScanPersonnel.action === 'arrivee' ? (
+                  resultatScanPersonnel.estEnRetard ? <AlertTriangle className="w-5 h-5 text-rose-400" /> : <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                ) : (
+                  <LogOut className="w-5 h-5 text-indigo-400" />
+                )}
+                <span>{resultatScanPersonnel.message}</span>
+              </div>
+
+              {/* Fiche Personnel */}
+              <div className="flex flex-col sm:flex-row items-center gap-5 p-5 rounded-xl bg-slate-900/80 border border-slate-700/60">
+                <div className="w-24 h-24 rounded-2xl bg-indigo-900/40 border-2 border-indigo-500/40 flex items-center justify-center text-indigo-300 font-bold text-2xl">
+                  {resultatScanPersonnel.personnel.nom.charAt(0)}{resultatScanPersonnel.personnel.prenom.charAt(0)}
+                </div>
+
+                <div className="text-center sm:text-left space-y-1">
+                  <div className="inline-block px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                    {resultatScanPersonnel.personnel.matricule}
+                  </div>
+                  <h3 className="text-xl font-extrabold text-white font-heading">
+                    {resultatScanPersonnel.personnel.nom} {resultatScanPersonnel.personnel.prenom}
+                  </h3>
+                  <div className="text-sm text-indigo-300 font-semibold uppercase tracking-wider">
+                    {resultatScanPersonnel.personnel.type_personnel === 'enseignant' ? '👨‍🏫 Enseignant' : '💼 Personnel Administratif'}
+                  </div>
+                  {resultatScanPersonnel.personnel.role_administratif && (
+                    <div className="text-xs text-slate-400">
+                      Fonction : {resultatScanPersonnel.personnel.role_administratif}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Statuts du personnel */}
+              <div className="grid grid-cols-2 gap-3 text-center">
+                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                  <div className="text-[11px] text-slate-400 uppercase font-semibold">Heure d'arrivée</div>
+                  <div className="text-base font-bold text-white font-mono mt-0.5">
+                    {formaterHeure(resultatScanPersonnel.pointage.heure_arrivee)}
+                  </div>
+                  <div className="text-[10px] mt-1 text-slate-400">
+                    {resultatScanPersonnel.pointage.statut_arrivee === 'a_l_heure' ? (
+                      <span className="text-emerald-400">À l'heure</span>
+                    ) : (
+                      <span className="text-rose-400">En retard</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-700/50">
+                  <div className="text-[11px] text-slate-400 uppercase font-semibold">Statut Actuel</div>
+                  <div className="text-base font-bold font-mono mt-0.5">
+                    {resultatScanPersonnel.pointage.statut_actuel === 'sur_site' ? (
+                      <span className="text-emerald-400">En Poste / Sur Site</span>
+                    ) : (
+                      <span className="text-amber-400">Parti / Non sur site</span>
+                    )}
+                  </div>
+                  <div className="text-[10px] mt-1 text-slate-400">
+                    {resultatScanPersonnel.pointage.heure_depart ? `Départ: ${formaterHeure(resultatScanPersonnel.pointage.heure_depart)}` : 'En activité'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : resultatDernierScan ? (
             <div className="p-6 rounded-2xl bg-slate-800/80 border border-slate-700/80 shadow-2xl space-y-6 animate-fadeIn">
               {/* Badge d'action grand format */}
               <div className={`p-4 rounded-xl text-center font-bold text-base flex items-center justify-center gap-2.5 shadow-lg ${

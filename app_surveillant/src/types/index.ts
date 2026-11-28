@@ -21,6 +21,62 @@ export interface Etudiant {
   type_etudiant?: 'normal' | 'boursier' | string;
 }
 
+export interface Personnel {
+  id: string;
+  matricule: string;
+  nom: string;
+  prenom: string;
+  type_personnel: 'enseignant' | 'administratif';
+  role_administratif?: string;
+  telephone?: string;
+  email?: string;
+  photo_url?: string;
+  qr_code_data?: string;
+}
+
+export interface PointagePersonnel {
+  id: string;
+  personnel_id: string;
+  matricule: string;
+  nom: string;
+  prenom: string;
+  type_personnel: 'enseignant' | 'administratif';
+  role_fonction?: string;
+  date_jour: string; // YYYY-MM-DD
+  heure_arrivee: string; // HH:mm:ss
+  statut_arrivee: 'a_l_heure' | 'en_retard';
+  heure_depart?: string;
+  statut_actuel: 'sur_site' | 'sorti';
+  surveillant_id?: string;
+  surveillant_nom?: string;
+  appareil_dernier_scan?: 'mobile' | 'pc';
+  historique_scans: ScanLogItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RapportJournalierPersonnel {
+  id: string;
+  personnel_id: string;
+  matricule: string;
+  nom_complet: string;
+  type_personnel: 'enseignant' | 'administratif';
+  role_fonction?: string;
+  date_jour: string; // YYYY-MM-DD
+  heure_debut?: string;
+  heure_fin?: string;
+  heures_travaillees: number;
+  cours_ou_taches: string;
+  objectifs_atteints?: string;
+  difficultes_ou_remarques?: string;
+  statut_validation: 'en_attente' | 'valide' | 'rejete';
+  valide_par?: string;
+  date_validation?: string;
+  commentaire_superviseur?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export type ScanActionType = 'arrivee' | 'sortie_tour' | 'retour' | 'depart';
 
 export interface ScanLogItem {

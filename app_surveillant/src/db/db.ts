@@ -5,7 +5,9 @@ import type {
   PointageAcces, 
   Salle, 
   EmploiDuTempsItem, 
-  StatsJour 
+  StatsJour,
+  Personnel,
+  PointagePersonnel
 } from '../types';
 import { getDateAujourdhui, calculerStatsJour } from '../services/scanEngine';
 
@@ -17,19 +19,66 @@ export interface ParametreItem {
 export const db = new Dexie('ISGI_SURVEILLANT_DB') as Dexie & {
   etudiants: EntityTable<Etudiant, 'id'>;
   pointages: EntityTable<PointageAcces, 'id'>;
+  personnel: EntityTable<Personnel, 'id'>;
+  pointages_personnel: EntityTable<PointagePersonnel, 'id'>;
   salles: EntityTable<Salle, 'id'>;
   emplois_du_temps: EntityTable<EmploiDuTempsItem, 'id'>;
   parametres: EntityTable<ParametreItem, 'cle'>;
 };
 
 // Schéma IndexedDB local
-db.version(1).stores({
+db.version(2).stores({
   etudiants: 'id, matricule, nom, prenom, filiere, niveau, classe_nom, statut',
   pointages: 'id, etudiant_id, matricule, date_jour, statut_arrivee, statut_actuel, heure_arrivee, heure_depart',
+  personnel: 'id, matricule, nom, prenom, type_personnel, role_administratif',
+  pointages_personnel: 'id, personnel_id, matricule, date_jour, statut_arrivee, statut_actuel, heure_arrivee, heure_depart, type_personnel',
   salles: 'id, code, nom, statut, capacite, type',
   emplois_du_temps: 'id, classe_nom, matiere_nom, jour_semaine, salle_nom',
   parametres: 'cle'
 });
+
+/**
+ * Enregistre ou met à jour un pointage personnel dans Dexie et Supabase
+ */
+export async function sauvegarderPointagePersonnel(pointage: PointagePersonnel): Promise<PointagePersonnel> {
+  await db.pointages_personnel.put(pointage);
+  try {
+    const payload = {
+      id: pointage.id,
+      personnel_id: pointage.personnel_id.includes('-') && pointage.personnel_id.length === 36 ? pointage.personnel_id : null,
+      matricule: pointage.matricule,
+      nom: pointage.nom,
+      prenom: pointage.prenom,
+      type_personnel: pointage.type_personnel,
+      role_fonction: pointage.role_fonction || null,
+      date_jour: pointage.date_jour,
+      heure_arrivee: pointage.heure_arrivee,
+      statut_arrivee: pointage.statut_arrivee,
+      heure_depart: pointage.heure_depart || null,
+      statut_actuel: pointage.statut_actuel,
+      surveillant_id: pointage.surveillant_id && pointage.surveillant_id.length === 36 ? pointage.surveillant_id : null,
+      surveillant_nom: pointage.surveillant_nom || 'Surveillant Général',
+      appareil_dernier_scan: pointage.appareil_dernier_scan || 'pc',
+      historique_scans: pointage.historique_scans,
+      updated_at: new Date().toISOString()
+    };
+    await supabase.from('pointages_acces_personnel').upsert(payload, { onConflict: 'matricule,date_jour' });
+  } catch (err) {
+    console.warn('Sync pointage personnel vers Supabase différée:', err);
+  }
+  return pointage;
+}
+
+/**
+ * Récupère le pointage personnel du jour pour un matricule
+ */
+export async function getPointagePersonnelJour(matricule: string, dateJour: string = getDateAujourdhui()): Promise<PointagePersonnel | undefined> {
+  return await db.pointages_personnel
+    .where('matricule')
+    .equals(matricule)
+    .filter(p => p.date_jour === dateJour)
+    .first();
+}
 
 /**
  * Enregistre ou met à jour un pointage dans Dexie (local) et synchronise avec Supabase (remote)
@@ -167,6 +216,40 @@ export async function synchroniserAvecSupabase(): Promise<{ countEtudiants: numb
     if (!errPointages && remotePointages && remotePointages.length > 0) {
       countPointages = remotePointages.length;
       await db.pointages.bulkPut(remotePointages);
+    }
+
+    // 3. Récupération du Personnel (Enseignants et Administratifs)
+    const { data: remotePersonnel, error: errPersonnel } = await supabase
+      .from('personnel')
+      .select('*')
+      .order('nom', { ascending: true });
+
+    if (!errPersonnel && remotePersonnel && remotePersonnel.length > 0) {
+      const persMappes: Personnel[] = remotePersonnel.map(p => ({
+        id: String(p.id),
+        matricule: (p.matricule || '').trim(),
+        nom: (p.nom || '').trim(),
+        prenom: (p.prenom || '').trim(),
+        type_personnel: p.type_personnel === 'enseignant' ? 'enseignant' : 'administratif',
+        role_administratif: p.role_administratif || '',
+        telephone: p.telephone || '',
+        email: p.email || '',
+        photo_url: p.photo_url || '',
+        qr_code_data: `PERSONNEL:${p.matricule}|TYPE:${p.type_personnel}|NOM:${p.nom}|PRENOM:${p.prenom}`
+      }));
+      await db.personnel.clear();
+      await db.personnel.bulkPut(persMappes);
+    }
+
+    // 4. Récupération des pointages d'accès du personnel
+    const { data: remotePointagesPers, error: errPointagesPers } = await supabase
+      .from('pointages_acces_personnel')
+      .select('*')
+      .gte('date_jour', dateDebutSync)
+      .order('updated_at', { ascending: false });
+
+    if (!errPointagesPers && remotePointagesPers && remotePointagesPers.length > 0) {
+      await db.pointages_personnel.bulkPut(remotePointagesPers);
     }
   } catch (err) {
     console.warn('Synchronisation Supabase en mode hors-ligne:', err);

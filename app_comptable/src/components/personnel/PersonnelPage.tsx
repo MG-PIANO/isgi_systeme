@@ -1,16 +1,21 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../db/supabaseClient';
 import { useAuth } from '../../context/AuthContext';
-import { UserPlus, Trash2, X, Edit2, Search } from 'lucide-react';
+import { UserPlus, Trash2, X, Edit2, Search, IdCard, Clock, FileText } from 'lucide-react';
 import clsx from 'clsx';
+import PersonnelBadgeModal from './PersonnelBadgeModal';
 
 export function PersonnelPage() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<'liste' | 'presences' | 'rapports'>('liste');
   const [personnel, setPersonnel] = useState<any[]>([]);
+  const [pointages, setPointages] = useState<any[]>([]);
+  const [rapports, setRapports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [badgePersonnel, setBadgePersonnel] = useState<any | null>(null);
 
   // Filtres
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,7 +53,51 @@ export function PersonnelPage() {
 
   useEffect(() => {
     fetchPersonnel();
+    fetchPointages();
+    fetchRapports();
   }, []);
+
+  const fetchPointages = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('pointages_acces_personnel')
+        .select('*')
+        .order('date_jour', { ascending: false })
+        .limit(100);
+      if (!error && data) setPointages(data);
+    } catch (e) {
+      console.warn('Erreur chargement pointages personnel:', e);
+    }
+  };
+
+  const fetchRapports = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('rapports_journaliers_personnel')
+        .select('*')
+        .order('date_jour', { ascending: false })
+        .limit(100);
+      if (!error && data) setRapports(data);
+    } catch (e) {
+      console.warn('Erreur chargement rapports journaliers:', e);
+    }
+  };
+
+  const validerRapport = async (id: string, statut: 'valide' | 'rejete') => {
+    try {
+      await supabase
+        .from('rapports_journaliers_personnel')
+        .update({
+          statut_validation: statut,
+          valide_par: user?.name || 'Comptable GRH',
+          date_validation: new Date().toISOString()
+        })
+        .eq('id', id);
+      fetchRapports();
+    } catch (e) {
+      console.error('Erreur validation rapport:', e);
+    }
+  };
 
   const fetchPersonnel = async () => {
     try {
@@ -174,134 +223,374 @@ export function PersonnelPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Gestion du Personnel</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Module GRH & Gestion du Personnel</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Enseignants et personnel administratif
+            Suivi des enseignants et administratifs, badges QR, présence au portail et rapports de travail
           </p>
         </div>
-        <button 
-            onClick={() => {
-              setEditingId(null);
-              setFormData({
-                matricule: '', nom: '', prenom: '', type_personnel: 'administratif',
-                role_administratif: '', numero_cnss: '', date_entree: '', telephone: '',
-                email: '', taux_horaire: '', salaire_base: ''
-              });
-              setShowModal(true);
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500"
+        <div className="flex items-center gap-2">
+          <a
+            href="./rapport_journalier_personnel.php"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            title="Lien public pour les postes de travail des employés"
+          >
+            <FileText className="h-4 w-4 text-blue-600" />
+            Lien Rapport Journalier
+          </a>
+          <button 
+              onClick={() => {
+                setEditingId(null);
+                setFormData({
+                  matricule: '', nom: '', prenom: '', type_personnel: 'administratif',
+                  role_administratif: '', numero_cnss: '', date_entree: '', telephone: '',
+                  email: '', taux_horaire: '', salaire_base: ''
+                });
+                setShowModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500"
+          >
+            <UserPlus className="h-4 w-4" />
+            Ajouter un personnel
+          </button>
+        </div>
+      </div>
+
+      {/* Onglets GRH */}
+      <div className="flex border-b border-gray-200 gap-4">
+        <button
+          onClick={() => setActiveTab('liste')}
+          className={clsx(
+            "pb-3 text-sm font-semibold border-b-2 flex items-center gap-2 transition-colors",
+            activeTab === 'liste'
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+          )}
         >
-          <UserPlus className="h-4 w-4" />
-          Ajouter un personnel
+          <UserPlus className="w-4 h-4" />
+          <span>Effectif & Badges ({personnel.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('presences')}
+          className={clsx(
+            "pb-3 text-sm font-semibold border-b-2 flex items-center gap-2 transition-colors",
+            activeTab === 'presences'
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+          )}
+        >
+          <Clock className="w-4 h-4" />
+          <span>Pointages & Présences Portail ({pointages.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('rapports')}
+          className={clsx(
+            "pb-3 text-sm font-semibold border-b-2 flex items-center gap-2 transition-colors",
+            activeTab === 'rapports'
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+          )}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Rapports Journaliers de Travail ({rapports.length})</span>
         </button>
       </div>
 
-      {/* Barre de Recherche & Filtres */}
-      <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5 p-4">
-        <div className="flex flex-col sm:flex-row gap-3 items-center">
-          <div className="relative flex-1 w-full">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Rechercher par matricule, nom, prénom, fonction..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-300 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                <X className="h-4 w-4" />
-              </button>
-            )}
+      {/* Onglet 1 : Liste du Personnel */}
+      {activeTab === 'liste' && (
+        <>
+          {/* Barre de Recherche & Filtres */}
+          <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5 p-4">
+            <div className="flex flex-col sm:flex-row gap-3 items-center">
+              <div className="relative flex-1 w-full">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Rechercher par matricule, nom, prénom, fonction..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-300 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <select
+                value={filterType}
+                onChange={e => setFilterType(e.target.value)}
+                className="rounded-lg border border-gray-300 text-sm py-2 px-3 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="tous">Tous les types</option>
+                <option value="enseignant">Enseignants</option>
+                <option value="administratif">Administratifs</option>
+              </select>
+              {hasFilters && (
+                <button
+                  onClick={() => { setSearchQuery(''); setFilterType('tous'); }}
+                  className="text-sm text-blue-600 hover:text-blue-800 font-medium whitespace-nowrap"
+                >
+                  Effacer les filtres
+                </button>
+              )}
+            </div>
           </div>
-          <select
-            value={filterType}
-            onChange={e => setFilterType(e.target.value)}
-            className="rounded-lg border border-gray-300 text-sm py-2 px-3 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="tous">Tous les types</option>
-            <option value="enseignant">Enseignants</option>
-            <option value="administratif">Administratifs</option>
-          </select>
-          {hasFilters && (
-            <button
-              onClick={() => { setSearchQuery(''); setFilterType('tous'); }}
-              className="text-sm text-blue-600 hover:text-blue-800 font-medium whitespace-nowrap"
-            >
-              Effacer les filtres
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* Content area */}
-      <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-300">
-            <thead>
-              <tr className="bg-gray-50">
-                <th scope="col" className="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">Matricule</th>
-                <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Nom & Prénom</th>
-                <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Type</th>
-                <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Infos Salaire</th>
-                <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Contact</th>
-                <th scope="col" className="relative py-3.5 pl-3 pr-4 sm:pr-6"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {loading ? (
-                <tr><td colSpan={6} className="py-10 text-center text-sm text-gray-500">Chargement...</td></tr>
-              ) : personnelFiltres.length === 0 ? (
+          {/* Table du Personnel */}
+          <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-300">
+                <thead>
+                  <tr className="bg-gray-50">
+                    <th scope="col" className="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900">Matricule</th>
+                    <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Nom & Prénom</th>
+                    <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Type & Fonction</th>
+                    <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Infos Salaire</th>
+                    <th scope="col" className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Contact</th>
+                    <th scope="col" className="relative py-3.5 pl-3 pr-4 sm:pr-6 text-right"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {loading ? (
+                    <tr><td colSpan={6} className="py-10 text-center text-sm text-gray-500">Chargement...</td></tr>
+                  ) : personnelFiltres.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-sm text-gray-500">
+                        {hasFilters ? 'Aucun personnel ne correspond à vos critères.' : 'Aucun personnel enregistré'}
+                      </td>
+                    </tr>
+                  ) : (
+                    personnelFiltres.map((p) => (
+                      <tr key={p.id} className="hover:bg-gray-50">
+                        <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-mono font-medium text-gray-900">{p.matricule}</td>
+                        <td className="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900">{p.nom} {p.prenom}</td>
+                        <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+                          <span className={clsx("inline-flex items-center rounded-md px-2 py-1 text-xs font-medium",
+                            p.type_personnel === 'enseignant' ? "bg-purple-50 text-purple-700" : "bg-blue-50 text-blue-700"
+                          )}>
+                            {p.type_personnel} {p.role_administratif ? `(${p.role_administratif})` : ''}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+                          {p.type_personnel === 'enseignant' ? (
+                            <span>Taux: <b>{p.taux_horaire?.toLocaleString('fr-FR')} FCFA/h</b></span>
+                          ) : (
+                            <span>Base: <b>{p.salaire_base?.toLocaleString('fr-FR')} FCFA/mois</b></span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+                          {p.telephone}<br/><span className="text-xs text-gray-400">{p.email}</span>
+                        </td>
+                        <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6 flex justify-end gap-2">
+                          <button 
+                            onClick={() => setBadgePersonnel(p)}
+                            className="text-indigo-600 hover:text-indigo-900 transition-colors p-1.5 rounded-lg hover:bg-indigo-50 border border-indigo-200"
+                            title="Générer & Imprimer le Badge QR"
+                          >
+                            <IdCard className="h-4 w-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleEditClick(p)}
+                            className="text-blue-600 hover:text-blue-900 transition-colors p-1.5 rounded-lg hover:bg-blue-50 border border-blue-200"
+                            title="Modifier"
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleDelete(p.id, p.nom, p.prenom)}
+                            className="text-red-600 hover:text-red-900 transition-colors p-1.5 rounded-lg hover:bg-red-50 border border-red-200"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Onglet 2 : Pointages & Présences au Portail (Surveillant) */}
+      {activeTab === 'presences' && (
+        <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-gray-900">Historique des Pointages Portail du Personnel</h3>
+              <p className="text-xs text-gray-500 mt-0.5">Enregistrés en direct par le scan QR code du Surveillant Général</p>
+            </div>
+            <button
+              onClick={fetchPointages}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+            >
+              🔄 Actualiser
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 text-sm">
+              <thead className="bg-gray-50">
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-gray-500">
-                    {hasFilters ? 'Aucun personnel ne correspond à vos critères.' : 'Aucun personnel enregistré'}
-                  </td>
+                  <th className="py-3 pl-4 pr-3 text-left font-semibold text-gray-900">Date</th>
+                  <th className="px-3 py-3 text-left font-semibold text-gray-900">Personnel</th>
+                  <th className="px-3 py-3 text-left font-semibold text-gray-900">Type / Fonction</th>
+                  <th className="px-3 py-3 text-left font-semibold text-gray-900">Heure Arrivée</th>
+                  <th className="px-3 py-3 text-left font-semibold text-gray-900">Heure Départ</th>
+                  <th className="px-3 py-3 text-left font-semibold text-gray-900">Statut</th>
                 </tr>
-              ) : (
-                personnelFiltres.map((p) => (
-                  <tr key={p.id} className="hover:bg-gray-50">
-                    <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900">{p.matricule}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm font-medium text-gray-900">{p.nom} {p.prenom}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                      <span className={clsx("inline-flex items-center rounded-md px-2 py-1 text-xs font-medium",
-                        p.type_personnel === 'enseignant' ? "bg-purple-50 text-purple-700" : "bg-blue-50 text-blue-700"
-                      )}>
-                        {p.type_personnel} {p.role_administratif ? `(${p.role_administratif})` : ''}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                      {p.type_personnel === 'enseignant' ? (
-                        <span>Taux: <b>{p.taux_horaire?.toLocaleString('fr-FR')} FCFA/h</b></span>
-                      ) : (
-                        <span>Base: <b>{p.salaire_base?.toLocaleString('fr-FR')} FCFA/mois</b></span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                      {p.telephone}<br/><span className="text-xs text-gray-400">{p.email}</span>
-                    </td>
-                    <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6 flex justify-end gap-2">
-                      <button 
-                        onClick={() => handleEditClick(p)}
-                        className="text-blue-600 hover:text-blue-900 transition-colors"
-                        title="Modifier"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(p.id, p.nom, p.prenom)}
-                        className="text-red-600 hover:text-red-900 transition-colors"
-                        title="Supprimer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {pointages.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-gray-500 text-xs">
+                      Aucun pointage de personnel enregistré pour le moment.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  pointages.map((pt) => (
+                    <tr key={pt.id} className="hover:bg-gray-50">
+                      <td className="whitespace-nowrap py-3 pl-4 pr-3 font-mono font-medium text-gray-900">{pt.date_jour}</td>
+                      <td className="whitespace-nowrap px-3 py-3 font-medium text-gray-900">
+                        {pt.nom} {pt.prenom} <span className="text-xs text-gray-400 font-mono">({pt.matricule})</span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-gray-500 capitalize">
+                        {pt.type_personnel} {pt.role_fonction ? `(${pt.role_fonction})` : ''}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 font-mono">
+                        {pt.heure_arrivee}
+                        <span className={clsx("ml-2 text-[10px] px-1.5 py-0.5 rounded font-bold",
+                          pt.statut_arrivee === 'a_l_heure' ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                        )}>
+                          {pt.statut_arrivee === 'a_l_heure' ? "À l'heure" : "En retard"}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 font-mono text-gray-500">
+                        {pt.heure_depart || 'En cours...'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <span className={clsx("text-xs px-2 py-0.5 rounded-full font-bold",
+                          pt.statut_actuel === 'sur_site' ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"
+                        )}>
+                          {pt.statut_actuel === 'sur_site' ? 'Sur Site' : 'Sorti'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Onglet 3 : Rapports Journaliers de Travail & Validation */}
+      {activeTab === 'rapports' && (
+        <div className="bg-white rounded-xl shadow-sm ring-1 ring-gray-900/5 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-gray-900">Rapports Journaliers de Travail Transmis</h3>
+              <p className="text-xs text-gray-500 mt-0.5">Travaux, cours et objectifs saisis par les employés depuis leur poste</p>
+            </div>
+            <button
+              onClick={fetchRapports}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+            >
+              🔄 Actualiser
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {rapports.length === 0 ? (
+              <div className="py-12 text-center text-gray-500 text-xs border border-dashed rounded-xl">
+                Aucun rapport journalier envoyé par le personnel pour le moment.
+              </div>
+            ) : (
+              rapports.map((rap) => (
+                <div key={rap.id} className="border border-gray-200 rounded-xl p-5 hover:border-blue-400 transition-all space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-gray-900 text-base">{rap.nom_complet}</span>
+                        <span className="font-mono text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-700">
+                          {rap.matricule}
+                        </span>
+                        <span className={clsx("text-xs font-semibold px-2 py-0.5 rounded-full",
+                          rap.type_personnel === 'enseignant' ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"
+                        )}>
+                          {rap.type_personnel}
+                        </span>
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Poste / Matière : <b>{rap.role_fonction || 'Non spécifié'}</b> · Date : <b>{rap.date_jour}</b>
+                        {rap.heures_travaillees ? ` · Durée déclarée : ${rap.heures_travaillees}h` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className={clsx("text-xs px-2.5 py-1 rounded-full font-bold",
+                        rap.statut_validation === 'valide'
+                          ? "bg-emerald-100 text-emerald-800"
+                          : rap.statut_validation === 'rejete'
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-amber-100 text-amber-800"
+                      )}>
+                        {rap.statut_validation === 'valide' ? 'Validé' : rap.statut_validation === 'rejete' ? 'Rejeté' : 'En attente RH'}
+                      </span>
+
+                      {rap.statut_validation === 'en_attente' && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => validerRapport(rap.id, 'valide')}
+                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                            title="Valider les heures et tâches"
+                          >
+                            Valider
+                          </button>
+                          <button
+                            onClick={() => validerRapport(rap.id, 'rejete')}
+                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+                            title="Rejeter le rapport"
+                          >
+                            Rejeter
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div className="p-3 bg-gray-50 rounded-lg">
+                      <div className="font-bold text-gray-700 mb-1">Travaux & Cours réalisés :</div>
+                      <div className="text-gray-800 whitespace-pre-wrap">{rap.cours_ou_taches}</div>
+                    </div>
+                    <div className="p-3 bg-gray-50 rounded-lg">
+                      <div className="font-bold text-gray-700 mb-1">Objectifs & Remarques :</div>
+                      <div className="text-gray-800">
+                        {rap.objectifs_atteints && <div><b>Objectifs :</b> {rap.objectifs_atteints}</div>}
+                        {rap.difficultes_ou_remarques && <div className="mt-1"><b>Remarques :</b> {rap.difficultes_ou_remarques}</div>}
+                        {!rap.objectifs_atteints && !rap.difficultes_ou_remarques && <span className="text-gray-400">Aucun commentaire particulier</span>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Badge Personnel */}
+      {badgePersonnel && (
+        <PersonnelBadgeModal
+          personnel={badgePersonnel}
+          onClose={() => setBadgePersonnel(null)}
+        />
+      )}
 
       {/* Add Modal */}
       {showModal && (

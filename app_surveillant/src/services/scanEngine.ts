@@ -19,10 +19,15 @@ export function extraireMatriculeDepuisQR(rawData: string): string {
   if (!rawData) return '';
   const trimmed = rawData.trim();
 
-  // 1. Format ISGI Standard: ETUDIANT:ISGI-2025-00019|NOM:...
+  // 1. Format ISGI Standard: ETUDIANT:ISGI-2025-00019|NOM:... ou PERSONNEL:PERS-001|TYPE:...
   const matchEtudiant = trimmed.match(/ETUDIANT:([^|]+)/i);
   if (matchEtudiant && matchEtudiant[1]) {
     return matchEtudiant[1].trim();
+  }
+
+  const matchPersonnel = trimmed.match(/PERSONNEL:([^|]+)/i);
+  if (matchPersonnel && matchPersonnel[1]) {
+    return matchPersonnel[1].trim();
   }
 
   // 2. Format JSON: {"matricule":"ISGI-2025-00019", ...}
@@ -252,5 +257,130 @@ export function calculerStatsJour(
     enRetard,
     totalToursSorties,
     tauxPresence
+  };
+}
+
+/**
+ * Traite le scan d'un membre du personnel (enseignant ou administratif)
+ */
+export function traiterScanPersonnel(
+  personnel: import('../types').Personnel,
+  pointageExistant: import('../types').PointagePersonnel | undefined | null,
+  options?: {
+    appareil?: 'mobile' | 'pc';
+    surveillantId?: string;
+    surveillantNom?: string;
+    heureLimiteArrivee?: string;
+    heureForcee?: string;
+  }
+): {
+  success: boolean;
+  message: string;
+  action: 'arrivee' | 'depart' | 'retour';
+  personnel: import('../types').Personnel;
+  pointage: import('../types').PointagePersonnel;
+  isFirstScanToday: boolean;
+  estEnRetard: boolean;
+  timestamp: string;
+} {
+  const appareil = options?.appareil || 'pc';
+  const heureLimite = options?.heureLimiteArrivee || DEFAULT_HEURE_LIMITE_ARRIVEE;
+  const nowHeure = options?.heureForcee || getHeureActuelle();
+  const dateJour = getDateAujourdhui();
+  const nowIso = new Date().toISOString();
+
+  // Premier scan -> Arrivée
+  if (!pointageExistant) {
+    const retard = estEnRetard(nowHeure, heureLimite);
+    const statutArrivee: 'a_l_heure' | 'en_retard' = retard ? 'en_retard' : 'a_l_heure';
+
+    const scanLog: ScanLogItem = {
+      id: crypto.randomUUID(),
+      timestamp: nowHeure,
+      date_heure_iso: nowIso,
+      type: 'arrivee',
+      appareil,
+      surveillant_id: options?.surveillantId,
+      surveillant_nom: options?.surveillantNom,
+      notes: retard ? `Arrivée personnel en retard (${heureLimite})` : 'Arrivée personnel à l\'heure'
+    };
+
+    const nouveauPointage: import('../types').PointagePersonnel = {
+      id: crypto.randomUUID(),
+      personnel_id: personnel.id,
+      matricule: personnel.matricule,
+      nom: personnel.nom,
+      prenom: personnel.prenom,
+      type_personnel: personnel.type_personnel,
+      role_fonction: personnel.role_administratif || (personnel.type_personnel === 'enseignant' ? 'Enseignant' : 'Personnel Administratif'),
+      date_jour: dateJour,
+      heure_arrivee: nowHeure,
+      statut_arrivee: statutArrivee,
+      heure_depart: undefined,
+      statut_actuel: 'sur_site',
+      appareil_dernier_scan: appareil,
+      surveillant_id: options?.surveillantId,
+      surveillant_nom: options?.surveillantNom,
+      historique_scans: [scanLog],
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+
+    const message = retard
+      ? `Arrivée personnel notée à ${nowHeure} (Retard)`
+      : `Arrivée personnel notée à ${nowHeure} (À l'heure)`;
+
+    return {
+      success: true,
+      message,
+      action: 'arrivee',
+      personnel,
+      pointage: nouveauPointage,
+      isFirstScanToday: true,
+      estEnRetard: retard,
+      timestamp: nowHeure
+    };
+  }
+
+  // Scan ultérieur -> Bascule entre Sur site (Départ) et Sorti (Retour)
+  const estSurSite = pointageExistant.statut_actuel === 'sur_site';
+  const action: 'depart' | 'retour' = estSurSite ? 'depart' : 'retour';
+  const nouveauStatut: 'sur_site' | 'sorti' = estSurSite ? 'sorti' : 'sur_site';
+
+  const scanLog: ScanLogItem = {
+    id: crypto.randomUUID(),
+    timestamp: nowHeure,
+    date_heure_iso: nowIso,
+    type: action,
+    appareil,
+    surveillant_id: options?.surveillantId,
+    surveillant_nom: options?.surveillantNom,
+    notes: estSurSite ? `Sortie / Fin de poste à ${nowHeure}` : `Retour sur site à ${nowHeure}`
+  };
+
+  const pointageMisAJour: import('../types').PointagePersonnel = {
+    ...pointageExistant,
+    statut_actuel: nouveauStatut,
+    heure_depart: estSurSite ? nowHeure : pointageExistant.heure_depart,
+    appareil_dernier_scan: appareil,
+    surveillant_id: options?.surveillantId || pointageExistant.surveillant_id,
+    surveillant_nom: options?.surveillantNom || pointageExistant.surveillant_nom,
+    historique_scans: [...(pointageExistant.historique_scans || []), scanLog],
+    updated_at: nowIso
+  };
+
+  const message = estSurSite
+    ? `Départ personnel validé à ${nowHeure}`
+    : `Retour sur site du personnel noté à ${nowHeure}`;
+
+  return {
+    success: true,
+    message,
+    action,
+    personnel,
+    pointage: pointageMisAJour,
+    isFirstScanToday: false,
+    estEnRetard: pointageExistant.statut_arrivee === 'en_retard',
+    timestamp: nowHeure
   };
 }
