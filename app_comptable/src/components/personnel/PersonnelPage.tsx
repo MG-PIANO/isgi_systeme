@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../db/supabaseClient';
 import { useAuth } from '../../context/AuthContext';
-import { UserPlus, Trash2, X, Edit2, Search, IdCard, Clock, FileText } from 'lucide-react';
+import { UserPlus, Trash2, X, Edit2, Search, IdCard, Clock, FileText, PlusCircle } from 'lucide-react';
 import clsx from 'clsx';
 import PersonnelBadgeModal from './PersonnelBadgeModal';
+import RapportJournalierModal from './RapportJournalierModal';
 
 export function PersonnelPage() {
   const { user } = useAuth();
@@ -13,6 +14,7 @@ export function PersonnelPage() {
   const [rapports, setRapports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [showRapportModal, setShowRapportModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [badgePersonnel, setBadgePersonnel] = useState<any | null>(null);
@@ -229,16 +231,14 @@ export function PersonnelPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <a
-            href="./rapport_journalier_personnel.php"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
-            title="Lien public pour les postes de travail des employés"
+          <button
+            onClick={() => setShowRapportModal(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-blue-600 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-100 transition-colors"
+            title="Saisir ou enregistrer un rapport de travail"
           >
-            <FileText className="h-4 w-4 text-blue-600" />
-            Lien Rapport Journalier
-          </a>
+            <PlusCircle className="h-4 w-4 text-blue-600" />
+            Nouveau Rapport Journalier
+          </button>
           <button 
               onClick={() => {
                 setEditingId(null);
@@ -589,6 +589,14 @@ export function PersonnelPage() {
         <PersonnelBadgeModal
           personnel={badgePersonnel}
           onClose={() => setBadgePersonnel(null)}
+        />
+      )}
+
+      {/* Modal Nouveau Rapport Journalier */}
+      {showRapportModal && (
+        <RapportJournalierModal
+          onClose={() => setShowRapportModal(false)}
+          onSuccess={() => fetchRapports()}
         />
       )}
 
