@@ -790,10 +790,17 @@
                 <div class="template-header-icon">🪪</div>
                 <div>
                   <h3 style="margin:0;font-size:16px;">Modèles de Badges Personnalisés (Recto & Verso)</h3>
-                  <p class="form-hint" style="margin:2px 0 0 0;">Changez vous-même l'arrière-plan officiel des badges étudiants sans passer par un développeur.</p>
+                  <p class="form-hint" style="margin:2px 0 0 0;">Personnalisez les arrière-plans officiels distincts pour les étudiants ET pour les personnels (Enseignants & Administration).</p>
                 </div>
               </div>
-              <span class="badge-auto-apply-pill">⚡ Prise en compte immédiate</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <!-- Sélecteur de type de modèle -->
+                <div class="btn-group" style="display:flex;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:2px">
+                  <button type="button" id="btnTplTypeEtudiant" class="btn btn-sm btn-primary" style="font-size:11px;padding:4px 10px;font-weight:700" onclick="switchTemplateManagerCategory('etudiant')">🎓 Badges Étudiants</button>
+                  <button type="button" id="btnTplTypePersonnel" class="btn btn-sm btn-outline" style="font-size:11px;padding:4px 10px;font-weight:700" onclick="switchTemplateManagerCategory('personnel')">💼 Badges Personnels</button>
+                </div>
+                <span class="badge-auto-apply-pill">⚡ Prise en compte immédiate</span>
+              </div>
             </div>
 
             <div class="badge-templates-manager">

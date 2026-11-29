@@ -63,24 +63,43 @@ export function MessengerPage() {
   const allMessages = useLiveQuery(() => db.messages.toArray()) || [];
   const allPresences = useLiveQuery(() => db.user_presences.toArray()) || [];
 
-  // Mettre à jour la présence de l'utilisateur connecté à l'ouverture
+  // Fonction helper pour vérifier si un utilisateur est RÉELLEMENT en ligne
+  // Un utilisateur est en ligne si en_ligne === true ET sa dernière activité date de moins de 3 minutes
+  const isUserActuallyOnline = (presence?: UserPresence | null): boolean => {
+    if (!presence || !presence.en_ligne) return false;
+    if (!presence.derniere_connexion) return false;
+    const diffMs = Date.now() - new Date(presence.derniere_connexion).getTime();
+    return diffMs < 3 * 60 * 1000; // Moins de 3 minutes
+  };
+
+  // Mettre à jour la présence de l'utilisateur connecté à l'ouverture et gérer la déconnexion
   useEffect(() => {
-    const updateMyPresence = async () => {
+    const updateMyPresence = async (online: boolean = true) => {
       const p: UserPresence = {
         user_id: currentUser.id,
         nom_complet: currentUser.nom,
         role: currentUser.role || 'DAC',
-        en_ligne: true,
+        en_ligne: online,
         derniere_connexion: new Date().toISOString(),
-        statut_perso: 'En ligne sur l’espace Messenger ISGI'
+        statut_perso: online ? 'En ligne sur l’espace Messenger ISGI' : 'Hors ligne'
       };
       await db.user_presences.put(p);
       pushItemToSupabase('user_presences', p);
     };
-    updateMyPresence();
 
-    const interval = setInterval(updateMyPresence, 60000);
-    return () => clearInterval(interval);
+    updateMyPresence(true);
+    const interval = setInterval(() => updateMyPresence(true), 45000); // Heartbeat toutes les 45 secondes
+
+    const handleBeforeUnload = () => {
+      updateMyPresence(false);
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      updateMyPresence(false);
+    };
   }, [currentUser.id]);
 
   // Écoute Supabase Realtime pour les nouveaux messages et présences
@@ -425,7 +444,7 @@ export function MessengerPage() {
               const parts = allParticipants.filter(p => p.conversation_id === conv.id);
               const otherP = !isGroup ? parts.find(p => p.user_id !== currentUser.id) : null;
               const presence = otherP ? presenceMap.get(otherP.user_id) : null;
-              const isOnline = presence?.en_ligne;
+              const isOnline = isUserActuallyOnline(presence);
 
               const displayTitle = isGroup ? conv.titre : (otherP?.user_nom || conv.titre || 'Contact');
 
@@ -508,7 +527,7 @@ export function MessengerPage() {
                       (otherParticipant?.user_nom || activeConversation.titre || 'C').charAt(0).toUpperCase()
                     )}
                   </div>
-                  {activeConversation.type === 'direct' && otherPresence?.en_ligne && (
+                  {activeConversation.type === 'direct' && isUserActuallyOnline(otherPresence) && (
                     <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-surface-container-lowest" />
                   )}
                 </div>
@@ -522,7 +541,7 @@ export function MessengerPage() {
                   <p className="text-[11px] text-on-surface-variant flex items-center gap-1.5">
                     {activeConversation.type === 'group' ? (
                       <span>{activeParticipants.length} participants</span>
-                    ) : otherPresence?.en_ligne ? (
+                    ) : isUserActuallyOnline(otherPresence) ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" /> En ligne
                       </span>

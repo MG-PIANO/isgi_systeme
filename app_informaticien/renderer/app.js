@@ -53,40 +53,29 @@ templateVersoImg.crossOrigin = 'anonymous';
 templateVersoImg.src = './images/badge_verso.png';
 let templateImagesLoaded = false;
 
-// Custom templates state — data URLs loaded from userData at startup
+// Custom templates state — distincts pour Étudiants et Personnel
 let customTemplates = { recto: null, verso: null };
+let customPersonnelTemplates = { recto: null, verso: null };
+let activeTemplateManagerCategory = 'etudiant'; // 'etudiant' | 'personnel'
 
 async function loadOfficialTemplates() {
   if (templateImagesLoaded) return;
   if (window.electronAPI && window.electronAPI.getTemplateImages) {
     try {
-      const templates = await window.electronAPI.getTemplateImages();
-      if (templates?.recto) {
-        templateRectoImg.src = templates.recto;
-        customTemplates.recto = templates.recto;
-        // Sync settings page preview & status
-        const prevRecto = document.getElementById('previewTemplateRecto');
-        if (prevRecto) prevRecto.src = templates.recto;
-        const statusRecto = document.getElementById('statusBadgeRecto');
-        if (statusRecto) { statusRecto.textContent = 'Modèle Personnalisé'; statusRecto.className = 'template-status-badge status-custom'; }
-        const btnResetRecto = document.getElementById('btnResetTemplateRecto');
-        if (btnResetRecto) btnResetRecto.style.display = '';
-        document.getElementById('templateBoxRecto')?.classList.add('has-custom');
-      }
-      if (templates?.verso) {
-        templateVersoImg.src = templates.verso;
-        customTemplates.verso = templates.verso;
-        const versoEl = document.getElementById('badgeOfficialVersoImg');
-        if (versoEl) versoEl.src = templates.verso;
-        // Sync settings page preview & status
-        const prevVerso = document.getElementById('previewTemplateVerso');
-        if (prevVerso) prevVerso.src = templates.verso;
-        const statusVerso = document.getElementById('statusBadgeVerso');
-        if (statusVerso) { statusVerso.textContent = 'Modèle Personnalisé'; statusVerso.className = 'template-status-badge status-custom'; }
-        const btnResetVerso = document.getElementById('btnResetTemplateVerso');
-        if (btnResetVerso) btnResetVerso.style.display = '';
-        document.getElementById('templateBoxVerso')?.classList.add('has-custom');
-      }
+      // 1. Charger modèles étudiants
+      const templatesEtu = await window.electronAPI.getTemplateImages({ category: 'etudiant' });
+      if (templatesEtu?.recto) customTemplates.recto = templatesEtu.recto;
+      if (templatesEtu?.verso) customTemplates.verso = templatesEtu.verso;
+
+      // 2. Charger modèles personnel
+      const templatesPerso = await window.electronAPI.getTemplateImages({ category: 'personnel' });
+      if (templatesPerso?.recto) customPersonnelTemplates.recto = templatesPerso.recto;
+      if (templatesPerso?.verso) customPersonnelTemplates.verso = templatesPerso.verso;
+
+      // Définir les images initiales selon activeBadgeCategory
+      syncActiveBadgeTemplates();
+      updateTemplateManagerUI();
+
       templateImagesLoaded = true;
     } catch (e) {
       console.warn('Fallback aux images de templates locales:', e);
@@ -96,6 +85,67 @@ async function loadOfficialTemplates() {
     templateImagesLoaded = true;
   }
 }
+
+function syncActiveBadgeTemplates() {
+  const isPerso = activeBadgeCategory === 'personnel';
+  const tpl = isPerso ? customPersonnelTemplates : customTemplates;
+  const defaultRecto = './images/badge_recto.png';
+  const defaultVerso = './images/badge_verso.png';
+
+  templateRectoImg.src = tpl.recto || defaultRecto;
+  templateVersoImg.src = tpl.verso || defaultVerso;
+  const versoEl = document.getElementById('badgeOfficialVersoImg');
+  if (versoEl) versoEl.src = tpl.verso || defaultVerso;
+}
+
+function updateTemplateManagerUI() {
+  const isPerso = activeTemplateManagerCategory === 'personnel';
+  const tpl = isPerso ? customPersonnelTemplates : customTemplates;
+  const defaultRecto = './images/badge_recto.png';
+  const defaultVerso = './images/badge_verso.png';
+
+  // Boutons onglets
+  const btnEtu = document.getElementById('btnTplTypeEtudiant');
+  const btnPerso = document.getElementById('btnTplTypePersonnel');
+  if (btnEtu) btnEtu.className = isPerso ? 'btn btn-sm btn-outline' : 'btn btn-sm btn-primary';
+  if (btnPerso) btnPerso.className = isPerso ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
+
+  // Preview Recto
+  const prevRecto = document.getElementById('previewTemplateRecto');
+  if (prevRecto) prevRecto.src = tpl.recto || defaultRecto;
+  const statusRecto = document.getElementById('statusBadgeRecto');
+  if (statusRecto) {
+    statusRecto.textContent = tpl.recto ? `Personnalisé (${isPerso ? 'Personnel' : 'Étudiant'})` : `Standard (${isPerso ? 'Personnel' : 'Étudiant'})`;
+    statusRecto.className = tpl.recto ? 'template-status-badge status-custom' : 'template-status-badge status-default';
+  }
+  const btnResetRecto = document.getElementById('btnResetTemplateRecto');
+  if (btnResetRecto) btnResetRecto.style.display = tpl.recto ? '' : 'none';
+  const boxRecto = document.getElementById('templateBoxRecto');
+  if (boxRecto) {
+    if (tpl.recto) boxRecto.classList.add('has-custom'); else boxRecto.classList.remove('has-custom');
+  }
+
+  // Preview Verso
+  const prevVerso = document.getElementById('previewTemplateVerso');
+  if (prevVerso) prevVerso.src = tpl.verso || defaultVerso;
+  const statusVerso = document.getElementById('statusBadgeVerso');
+  if (statusVerso) {
+    statusVerso.textContent = tpl.verso ? `Personnalisé (${isPerso ? 'Personnel' : 'Étudiant'})` : `Standard (${isPerso ? 'Personnel' : 'Étudiant'})`;
+    statusVerso.className = tpl.verso ? 'template-status-badge status-custom' : 'template-status-badge status-default';
+  }
+  const btnResetVerso = document.getElementById('btnResetTemplateVerso');
+  if (btnResetVerso) btnResetVerso.style.display = tpl.verso ? '' : 'none';
+  const boxVerso = document.getElementById('templateBoxVerso');
+  if (boxVerso) {
+    if (tpl.verso) boxVerso.classList.add('has-custom'); else boxVerso.classList.remove('has-custom');
+  }
+}
+
+function switchTemplateManagerCategory(cat) {
+  activeTemplateManagerCategory = cat;
+  updateTemplateManagerUI();
+}
+window.switchTemplateManagerCategory = switchTemplateManagerCategory;
 
 // ── Gestion Cache Photos Étudiants (persistance hors-ligne & redémarrage) ──
 function getLocalStudentPhotos() {
@@ -479,6 +529,7 @@ function filterBadgeStudentList() {
 
 function switchBadgeCategory(category) {
   activeBadgeCategory = category;
+  syncActiveBadgeTemplates();
   const btnEtud = document.getElementById('btnCatEtudiants');
   const btnPers = document.getElementById('btnCatPersonnel');
   const catTitle = document.getElementById('badgeCategoryTitle');
@@ -499,6 +550,7 @@ function switchBadgeCategory(category) {
     }
   }
   renderBadgeStudioStudents();
+  renderOfficialBadgeCanvas();
 }
 
 function setStudentListFilter(filter, btn) {
@@ -3051,57 +3103,42 @@ async function onTemplateFileInputChange(event, side) {
     reader.readAsDataURL(file);
   });
 
-  // Mettre à jour l'aperçu dans les paramètres
-  const previewId = side === 'recto' ? 'previewTemplateRecto' : 'previewTemplateVerso';
-  const preview = document.getElementById(previewId);
-  if (preview) preview.src = dataUrl;
+  const category = activeTemplateManagerCategory || 'etudiant';
+  const isPerso = category === 'personnel';
 
-  // Mettre à jour le statut visuel de la carte
-  const boxId = side === 'recto' ? 'templateBoxRecto' : 'templateBoxVerso';
-  const statusId = side === 'recto' ? 'statusBadgeRecto' : 'statusBadgeVerso';
-  const btnResetId = side === 'recto' ? 'btnResetTemplateRecto' : 'btnResetTemplateVerso';
-  const box = document.getElementById(boxId);
-  const status = document.getElementById(statusId);
-  const btnReset = document.getElementById(btnResetId);
-  if (box) box.classList.add('has-custom');
-  if (status) { status.textContent = 'Modèle Personnalisé'; status.className = 'template-status-badge status-custom'; }
-  if (btnReset) btnReset.style.display = '';
-
-  // Sauvegarder via Electron IPC (persistance dans userData)
+  // Sauvegarder via Electron IPC
   let saveOk = false;
   if (window.electronAPI?.saveCustomTemplate) {
     try {
       const base64Only = dataUrl.split(',')[1] || dataUrl;
-      const result = await window.electronAPI.saveCustomTemplate({ side, dataBase64: base64Only });
+      const result = await window.electronAPI.saveCustomTemplate(side, base64Only, category);
       saveOk = result?.success;
     } catch (e) {
       console.error('Erreur sauvegarde template:', e);
     }
   }
 
-  // Mettre à jour la mémoire et l'image de rendu en temps réel
-  if (side === 'recto') {
-    customTemplates.recto = dataUrl;
-    templateRectoImg.src = dataUrl;
+  // Mettre à jour l'objet d'état adéquat
+  if (isPerso) {
+    customPersonnelTemplates[side] = dataUrl;
   } else {
-    customTemplates.verso = dataUrl;
-    templateVersoImg.src = dataUrl;
-    const versoEl = document.getElementById('badgeOfficialVersoImg');
-    if (versoEl) versoEl.src = dataUrl;
+    customTemplates[side] = dataUrl;
   }
 
-  // Rafraîchir le canvas du badge studio si on est sur le côté correspondant
-  if (side === 'recto' && activeBadgeSide === 'recto') {
-    await renderOfficialBadgeCanvas();
+  // Si on est dans la catégorie de badge en cours dans le studio, synchroniser
+  if ((isPerso && activeBadgeCategory === 'personnel') || (!isPerso && activeBadgeCategory !== 'personnel')) {
+    syncActiveBadgeTemplates();
+    if (activeBadgeSide === side) {
+      await renderOfficialBadgeCanvas();
+    }
   }
 
-  if (saveOk) {
-    toast(`✅ Modèle ${side === 'recto' ? 'Recto' : 'Verso'} mis à jour avec succès ! Il sera utilisé pour tous les prochains badges.`, 'success');
-  } else {
-    toast(`✅ Modèle ${side === 'recto' ? 'Recto' : 'Verso'} appliqué (session en cours). Relancez l'app pour une persistance complète.`, 'info');
-  }
+  // Mettre à jour l'UI des paramètres
+  updateTemplateManagerUI();
 
-  // Réinitialiser l'input pour permettre de resélectionner le même fichier
+  const labelCat = isPerso ? 'Personnel GRH' : 'Étudiant';
+  toast(`✅ Modèle ${side === 'recto' ? 'Recto' : 'Verso'} (${labelCat}) mis à jour avec succès !`, 'success');
+
   event.target.value = '';
 }
 
@@ -3110,50 +3147,34 @@ async function onTemplateFileInputChange(event, side) {
  * @param {string} side - 'recto' ou 'verso'
  */
 async function resetBadgeTemplate(side) {
-  const defaultSrc = side === 'recto' ? './images/badge_recto.png' : './images/badge_verso.png';
+  const category = activeTemplateManagerCategory || 'etudiant';
+  const isPerso = category === 'personnel';
 
   // Supprimer la persistance via IPC
   if (window.electronAPI?.resetCustomTemplate) {
     try {
-      await window.electronAPI.resetCustomTemplate({ side });
+      await window.electronAPI.resetCustomTemplate(side, category);
     } catch (e) {
       console.error('Erreur reset template:', e);
     }
   }
 
-  // Remettre à jour l'image en mémoire
-  if (side === 'recto') {
-    customTemplates.recto = null;
-    templateRectoImg.src = defaultSrc;
+  if (isPerso) {
+    customPersonnelTemplates[side] = null;
   } else {
-    customTemplates.verso = null;
-    templateVersoImg.src = defaultSrc;
-    const versoEl = document.getElementById('badgeOfficialVersoImg');
-    if (versoEl) versoEl.src = defaultSrc;
+    customTemplates[side] = null;
   }
 
-  // Remettre à jour l'aperçu dans les paramètres
-  const previewId = side === 'recto' ? 'previewTemplateRecto' : 'previewTemplateVerso';
-  const preview = document.getElementById(previewId);
-  if (preview) preview.src = defaultSrc;
-
-  // Remettre le statut à "Standard"
-  const boxId = side === 'recto' ? 'templateBoxRecto' : 'templateBoxVerso';
-  const statusId = side === 'recto' ? 'statusBadgeRecto' : 'statusBadgeVerso';
-  const btnResetId = side === 'recto' ? 'btnResetTemplateRecto' : 'btnResetTemplateVerso';
-  const box = document.getElementById(boxId);
-  const status = document.getElementById(statusId);
-  const btnReset = document.getElementById(btnResetId);
-  if (box) box.classList.remove('has-custom');
-  if (status) { status.textContent = 'Modèle Standard'; status.className = 'template-status-badge status-default'; }
-  if (btnReset) btnReset.style.display = 'none';
-
-  // Rafraîchir le canvas si nécessaire
-  if (side === 'recto' && activeBadgeSide === 'recto') {
-    await renderOfficialBadgeCanvas();
+  if ((isPerso && activeBadgeCategory === 'personnel') || (!isPerso && activeBadgeCategory !== 'personnel')) {
+    syncActiveBadgeTemplates();
+    if (activeBadgeSide === side) {
+      await renderOfficialBadgeCanvas();
+    }
   }
 
-  toast(`Modèle ${side === 'recto' ? 'Recto' : 'Verso'} réinitialisé au modèle officiel.`, 'info');
+  updateTemplateManagerUI();
+  const labelCat = isPerso ? 'Personnel GRH' : 'Étudiant';
+  toast(`Modèle ${side === 'recto' ? 'Recto' : 'Verso'} (${labelCat}) réinitialisé au modèle officiel.`, 'info');
 }
 
 window.triggerTemplateUpload = triggerTemplateUpload;

@@ -28,9 +28,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppPath: () => ipcRenderer.invoke('get-app-path'),
 
   // Templates & QR
-  getTemplateImages: () => ipcRenderer.invoke('get-template-images'),
-  saveCustomTemplate: (side, dataBase64) => ipcRenderer.invoke('save-custom-template', { side, dataBase64 }),
-  resetCustomTemplate: (side) => ipcRenderer.invoke('reset-custom-template', { side }),
+  getTemplateImages: (args) => ipcRenderer.invoke('get-template-images', args),
+  saveCustomTemplate: (side, dataBase64, category) => ipcRenderer.invoke('save-custom-template', { side, dataBase64, category }),
+  resetCustomTemplate: (side, category) => ipcRenderer.invoke('reset-custom-template', { side, category }),
   selectTemplateImage: () => ipcRenderer.invoke('select-template-image'),
   generateQR: (text, options) => ipcRenderer.invoke('generate-qr', { text, options }),
 });

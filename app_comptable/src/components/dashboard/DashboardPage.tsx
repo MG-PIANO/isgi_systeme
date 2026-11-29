@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Users, TrendingUp, AlertCircle, RefreshCw } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { db } from '../../db/db';
@@ -6,26 +6,62 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { syncData } from '../../db/sync';
 import { supabase } from '../../db/supabaseClient';
 
-const chartData = [
-  { name: 'Juin', inscriptions: 120 },
-  { name: 'Juil', inscriptions: 250 },
-  { name: 'Août', inscriptions: 400 },
-  { name: 'Sept', inscriptions: 800 },
-  { name: 'Oct', inscriptions: 1100 },
-  { name: 'Nov', inscriptions: 1245 },
-];
-
 export default function DashboardPage() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [totalDepenses, setTotalDepenses] = useState(0);
   const [totalPaies, setTotalPaies] = useState(0);
 
+  const etudiants = useLiveQuery(() => db.etudiants.toArray(), []) || [];
   const paiements = useLiveQuery(() => db.paiements.toArray(), []) || [];
   const totalRevenus = paiements.reduce((acc, p) => acc + Number(p.montant || 0), 0);
   
   const pendingSyncEtudiants = useLiveQuery(() => db.etudiants.where('is_synced').equals(0).count(), []) || 0;
   const pendingSyncPaiements = useLiveQuery(() => db.paiements.where('is_synced').equals(0).count(), []) || 0;
   const totalPendingSync = pendingSyncEtudiants + pendingSyncPaiements;
+
+  // Calcul dynamique et 100% réel des inscriptions par mois depuis la base de données
+  const chartData = useMemo(() => {
+    const moisOrdre = [
+      'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin',
+      'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'
+    ];
+    const moisCounts: { [key: number]: number } = {};
+
+    etudiants.forEach(e => {
+      const dateVal = e.created_at || e.last_modified_at;
+      if (dateVal) {
+        const d = new Date(dateVal);
+        if (!isNaN(d.getTime())) {
+          const m = d.getMonth();
+          moisCounts[m] = (moisCounts[m] || 0) + 1;
+        }
+      }
+    });
+
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    // Afficher les 6 derniers mois glissants
+    const result = [];
+    let cumul = 0;
+    for (let i = 5; i >= 0; i--) {
+      const targetMonthIndex = (currentMonth - i + 12) % 12;
+      const countThisMonth = moisCounts[targetMonthIndex] || 0;
+      cumul += countThisMonth;
+      result.push({
+        name: moisOrdre[targetMonthIndex],
+        inscriptions: cumul > 0 ? cumul : countThisMonth,
+        nouveaux: countThisMonth
+      });
+    }
+
+    // Si la base est au début ou pas encore de date_created, afficher au moins le total réel
+    if (result.every(r => r.inscriptions === 0) && etudiants.length > 0) {
+      result[result.length - 1].inscriptions = etudiants.length;
+      result[result.length - 1].nouveaux = etudiants.length;
+    }
+
+    return result;
+  }, [etudiants]);
 
   useEffect(() => {
     fetchFinancials();

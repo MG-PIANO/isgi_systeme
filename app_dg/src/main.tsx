@@ -9,6 +9,7 @@ import { DepensesPage } from './components/depenses/DepensesPage';
 import InscriptionsPage from './components/inscriptions/InscriptionsPage';
 import { PersonnelPage } from './components/personnel/PersonnelPage';
 import { SupervisionAcademiquePage } from './components/academique/SupervisionAcademiquePage';
+import { MessengerPage } from './components/messenger/MessengerPage';
 import { CirculairesAndLocks } from './components/system/CirculairesAndLocks';
 import { ExecutiveReports } from './components/rapports/ExecutiveReports';
 import { LoginPage } from './components/auth/LoginPage';
@@ -35,6 +36,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<ExecutiveDashboardPage />} />
+            <Route path="messenger" element={<MessengerPage />} />
             <Route path="academique" element={<SupervisionAcademiquePage />} />
             <Route path="previsions-roi" element={<PrevisionsRoiPage />} />
             <Route path="paiements" element={<PaiementsPage />} />

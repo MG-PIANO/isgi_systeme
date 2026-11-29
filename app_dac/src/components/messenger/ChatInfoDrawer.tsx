@@ -137,7 +137,7 @@ export const ChatInfoDrawer: React.FC<ChatInfoDrawerProps> = ({
                 <div className="divide-y divide-outline-variant/40 rounded-xl border border-outline-variant bg-surface-container-low overflow-hidden">
                   {participants.map(part => {
                     const pres = presenceMap.get(part.user_id);
-                    const isOnline = pres?.en_ligne;
+                    const isOnline = pres?.en_ligne && pres?.derniere_connexion && (Date.now() - new Date(pres.derniere_connexion).getTime() < 3 * 60 * 1000);
                     return (
                       <div key={part.id} className="p-2.5 flex items-center justify-between">
                         <div className="flex items-center gap-2.5">

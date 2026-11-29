@@ -202,4 +202,17 @@ db.version(3).stores({
   rapports_journaliers_personnel: 'id, matricule, personnel_id, date_jour, statut_validation, type_personnel'
 });
 
+/** Helper générique pour pousser un objet vers Supabase */
+export async function pushItemToSupabase(table: string, item: any) {
+  try {
+    const { is_synced, last_modified_at, ...cleanItem } = item;
+    const { error } = await supabase.from(table).upsert(cleanItem);
+    if (error) {
+      console.warn(`[Supabase push ${table}]`, error.message);
+    }
+  } catch (e) {
+    console.warn(`[Supabase push catch ${table}]`, e);
+  }
+}
+
 export { db };

@@ -16,7 +16,8 @@ import {
   RefreshCw,
   Building2,
   FileText,
-  School
+  School,
+  MessageSquare
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
@@ -62,6 +63,7 @@ export function Layout() {
 
   const navigation = [
     { name: 'Tableau de bord', href: '/', icon: LayoutDashboard },
+    { name: 'Messenger ISGI', href: '/messenger', icon: MessageSquare },
     { name: 'Supervision Pédagogique (DAC)', href: '/academique', icon: School },
     { name: 'Gestion des RH (GRH)', href: '/personnel', icon: Users },
     { name: 'Paiements & Caisse', href: '/paiements', icon: CreditCard },

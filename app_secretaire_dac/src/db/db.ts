@@ -920,51 +920,8 @@ async function seedInitialAcademicData() {
   }
 
   // Initialiser les présences du personnel administratif si nécessaire
-  const presCount = await db.user_presences.count();
-  if (presCount === 0) {
-    await seedInitialMessengerData();
-  }
-
-  // Initialiser les Sujets d'évaluation et les Notifications
-  await seedInitialSujetsAndNotifications();
-}
-
-async function seedInitialMessengerData() {
-  const presences: UserPresence[] = [
-    {
-      user_id: 'dac_default',
-      nom_complet: 'Prof. M. DIALLO (DAC)',
-      role: 'Directeur des Affaires Académiques',
-      en_ligne: true,
-      derniere_connexion: new Date().toISOString(),
-      statut_perso: 'Direction Académique'
-    },
-    {
-      user_id: 'user_sg',
-      nom_complet: 'Dr. A. KOUAME',
-      role: 'Secrétaire Général',
-      en_ligne: false,
-      derniere_connexion: new Date().toISOString(),
-      statut_perso: 'Secrétariat Général'
-    },
-    {
-      user_id: 'user_dg',
-      nom_complet: 'Dr. B. SANOGO',
-      role: 'Directeur Général',
-      en_ligne: false,
-      derniere_connexion: new Date().toISOString(),
-      statut_perso: 'Direction Générale'
-    },
-    {
-      user_id: 'user_compta',
-      nom_complet: 'Mme. F. SYLLA',
-      role: 'Chef Service Comptabilité',
-      en_ligne: false,
-      derniere_connexion: new Date().toISOString(),
-      statut_perso: 'Comptabilité'
-    }
-  ];
-  await db.user_presences.bulkPut(presences);
+  // 100% réel : Aucune donnée fictive (seed supprimé)
+  // Les présences sont synchronisées directement depuis Supabase (table user_presences)
 }
 
 async function seedInitialSujetsAndNotifications() {

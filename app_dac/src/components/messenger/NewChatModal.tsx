@@ -59,12 +59,14 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
       ? 'etudiants'
       : 'admin';
 
+    const isActuallyOnline = p.en_ligne && p.derniere_connexion && (Date.now() - new Date(p.derniere_connexion).getTime() < 3 * 60 * 1000);
+
     directory.push({
       id: p.user_id,
       nom: p.nom_complet,
       role: p.role || 'Membre ISGI',
       category: cat,
-      enLigne: p.en_ligne,
+      enLigne: !!isActuallyOnline,
       derniereConnexion: p.derniere_connexion,
       statutPerso: p.statut_perso
     });
@@ -84,8 +86,8 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
     });
   });
 
-  // Ajouter un échantillon d'étudiants
-  etudiants.slice(0, 15).forEach(etud => {
+  // Ajouter tous les étudiants réels de la base (ou filtrés par la recherche)
+  etudiants.forEach(etud => {
     const userId = etud.id || `etud_${etud.matricule}`;
     if (directory.some(d => d.id === userId || d.id === etud.id) || userId === currentUserId) return;
     directory.push({

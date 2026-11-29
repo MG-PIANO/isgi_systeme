@@ -209,12 +209,26 @@ ipcMain.handle('generate-qr', async (event, { text, options }) => {
   });
 });
 
-// ─── IPC: Modèles de badges officiels et personnalisés (Recto / Verso) ───
-ipcMain.handle('get-template-images', async () => {
-  const customRectoPath = path.join(app.getPath('userData'), 'custom_badge_recto.png');
-  const customVersoPath = path.join(app.getPath('userData'), 'custom_badge_verso.png');
-  const defaultRectoPath = path.join(__dirname, 'renderer', 'images', 'badge_recto.png');
-  const defaultVersoPath = path.join(__dirname, 'renderer', 'images', 'badge_verso.png');
+// ─── IPC: Modèles de badges officiels et personnalisés (Étudiants & Personnel) ───
+ipcMain.handle('get-template-images', async (event, args = {}) => {
+  const targetCategory = args?.category === 'personnel' ? 'personnel' : 'etudiant';
+  const prefix = targetCategory === 'personnel' ? 'personnel_' : '';
+
+  const customRectoPath = path.join(app.getPath('userData'), `custom_${prefix}badge_recto.png`);
+  const customVersoPath = path.join(app.getPath('userData'), `custom_${prefix}badge_verso.png`);
+  
+  // Par défaut personnel peut utiliser badge_personnel_recto.png ou replier sur badge_recto.png
+  const defaultPersonnelRecto = path.join(__dirname, 'renderer', 'images', 'badge_personnel_recto.png');
+  const defaultPersonnelVerso = path.join(__dirname, 'renderer', 'images', 'badge_personnel_verso.png');
+  const defaultEtudiantRecto = path.join(__dirname, 'renderer', 'images', 'badge_recto.png');
+  const defaultEtudiantVerso = path.join(__dirname, 'renderer', 'images', 'badge_verso.png');
+
+  const defaultRectoPath = (targetCategory === 'personnel' && fs.existsSync(defaultPersonnelRecto))
+    ? defaultPersonnelRecto 
+    : defaultEtudiantRecto;
+  const defaultVersoPath = (targetCategory === 'personnel' && fs.existsSync(defaultPersonnelVerso))
+    ? defaultPersonnelVerso 
+    : defaultEtudiantVerso;
 
   const hasCustomRecto = fs.existsSync(customRectoPath);
   const hasCustomVerso = fs.existsSync(customVersoPath);
@@ -223,6 +237,7 @@ ipcMain.handle('get-template-images', async () => {
   const versoPath = hasCustomVerso ? customVersoPath : defaultVersoPath;
 
   return {
+    category: targetCategory,
     recto: fs.existsSync(rectoPath) ? `data:image/png;base64,${fs.readFileSync(rectoPath).toString('base64')}` : null,
     verso: fs.existsSync(versoPath) ? `data:image/png;base64,${fs.readFileSync(versoPath).toString('base64')}` : null,
     isCustomRecto: hasCustomRecto,
@@ -230,26 +245,38 @@ ipcMain.handle('get-template-images', async () => {
   };
 });
 
-ipcMain.handle('save-custom-template', async (event, { side, dataBase64 }) => {
+ipcMain.handle('save-custom-template', async (event, { side, dataBase64, category = 'etudiant' }) => {
   if (side !== 'recto' && side !== 'verso') throw new Error('Face de badge invalide.');
+  const targetCategory = category === 'personnel' ? 'personnel' : 'etudiant';
+  const prefix = targetCategory === 'personnel' ? 'personnel_' : '';
+
   const base64Data = dataBase64.replace(/^data:image\/\w+;base64,/, '');
   const buffer = Buffer.from(base64Data, 'base64');
-  const targetPath = path.join(app.getPath('userData'), `custom_badge_${side}.png`);
+  const targetPath = path.join(app.getPath('userData'), `custom_${prefix}badge_${side}.png`);
   fs.writeFileSync(targetPath, buffer);
-  return { success: true, side, url: `data:image/png;base64,${base64Data}` };
+  return { success: true, side, category: targetCategory, url: `data:image/png;base64,${base64Data}` };
 });
 
-ipcMain.handle('reset-custom-template', async (event, { side }) => {
+ipcMain.handle('reset-custom-template', async (event, { side, category = 'etudiant' }) => {
   if (side !== 'recto' && side !== 'verso') throw new Error('Face de badge invalide.');
-  const customPath = path.join(app.getPath('userData'), `custom_badge_${side}.png`);
+  const targetCategory = category === 'personnel' ? 'personnel' : 'etudiant';
+  const prefix = targetCategory === 'personnel' ? 'personnel_' : '';
+
+  const customPath = path.join(app.getPath('userData'), `custom_${prefix}badge_${side}.png`);
   if (fs.existsSync(customPath)) {
     fs.unlinkSync(customPath);
   }
-  const defaultPath = path.join(__dirname, 'renderer', 'images', `badge_${side}.png`);
+  
+  const defaultPersonnel = path.join(__dirname, 'renderer', 'images', `badge_personnel_${side}.png`);
+  const defaultEtudiant = path.join(__dirname, 'renderer', 'images', `badge_${side}.png`);
+  const defaultPath = (targetCategory === 'personnel' && fs.existsSync(defaultPersonnel))
+    ? defaultPersonnel 
+    : defaultEtudiant;
+
   const defaultData = fs.existsSync(defaultPath)
     ? `data:image/png;base64,${fs.readFileSync(defaultPath).toString('base64')}`
     : null;
-  return { success: true, side, defaultUrl: defaultData };
+  return { success: true, side, category: targetCategory, defaultUrl: defaultData };
 });
 
 ipcMain.handle('select-template-image', async () => {
