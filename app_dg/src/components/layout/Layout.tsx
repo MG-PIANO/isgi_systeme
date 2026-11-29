@@ -17,11 +17,13 @@ import {
   Building2,
   FileText,
   School,
-  MessageSquare
+  MessageSquare,
+  Globe
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
 import { NotificationDropdown } from './NotificationDropdown';
+import { SiteSelector } from './SiteSelector';
 import { syncData } from '../../db/sync';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
@@ -63,6 +65,7 @@ export function Layout() {
 
   const navigation = [
     { name: 'Tableau de bord', href: '/', icon: LayoutDashboard },
+    { name: 'Campus & Multi-Bases', href: '/sites', icon: Globe },
     { name: 'Messenger ISGI', href: '/messenger', icon: MessageSquare },
     { name: 'Supervision Pédagogique (DAC)', href: '/academique', icon: School },
     { name: 'Gestion des RH (GRH)', href: '/personnel', icon: Users },
@@ -165,6 +168,9 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2 lg:gap-4">
+            {/* Sélecteur de Campus & Multi-Bases */}
+            <SiteSelector />
+
             {/* Sync Cloud button */}
             <button
               onClick={handleSync}

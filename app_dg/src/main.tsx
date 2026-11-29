@@ -12,6 +12,7 @@ import { SupervisionAcademiquePage } from './components/academique/SupervisionAc
 import { MessengerPage } from './components/messenger/MessengerPage';
 import { CirculairesAndLocks } from './components/system/CirculairesAndLocks';
 import { ExecutiveReports } from './components/rapports/ExecutiveReports';
+import { SitesManagementPage } from './components/sites/SitesManagementPage';
 import { LoginPage } from './components/auth/LoginPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { autoSyncInit } from './db/sync';
@@ -37,6 +38,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<ExecutiveDashboardPage />} />
             <Route path="messenger" element={<MessengerPage />} />
+            <Route path="sites" element={<SitesManagementPage />} />
             <Route path="academique" element={<SupervisionAcademiquePage />} />
             <Route path="previsions-roi" element={<PrevisionsRoiPage />} />
             <Route path="paiements" element={<PaiementsPage />} />
