@@ -455,4 +455,28 @@ export interface EmploiDuTempsSemestriel {
   updated_at: string;
 }
 
+// ==============================================================================
+// SUIVI DES PRÉSENCES DES PROFESSEURS EN SALLE (ÉMARGEMENT COURS / DAC)
+// ==============================================================================
+export interface PresenceEnseignant {
+  id: string;
+  enseignant_id: string;
+  enseignant_nom: string;
+  classe_id: string;
+  classe_nom: string;
+  matiere_id?: string;
+  matiere_nom?: string;
+  salle?: string;
+  date_cours: string; // "YYYY-MM-DD"
+  heure_debut?: string; // "HH:mm"
+  heure_fin?: string;   // "HH:mm"
+  statut: 'present' | 'absent' | 'justifie' | 'rattrape';
+  motif_absence?: string;
+  cahier_texte?: string; // Notions ou chapitres abordés
+  fichier_emargement?: { nom: string; url: string; taille?: number };
+  enregistre_par?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
 

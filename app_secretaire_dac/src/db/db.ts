@@ -21,7 +21,9 @@ import type {
   SujetEvaluation,
   SoumissionNotes,
   NoteProvisoire,
-  PublicationAcademique
+  PublicationAcademique,
+  EmploiDuTempsSemestriel,
+  PresenceEnseignant
 } from '../types';
 
 export const db = new Dexie('ISGI_DAC_DB') as Dexie & {
@@ -33,6 +35,7 @@ export const db = new Dexie('ISGI_DAC_DB') as Dexie & {
   classe_matieres: EntityTable<ClasseMatiere, 'id'>;
   notes: EntityTable<Note, 'id'>;
   presences: EntityTable<Presence, 'id'>;
+  presences_enseignants: EntityTable<PresenceEnseignant, 'id'>;
   journal_activites: EntityTable<JournalActivite, 'id'>;
   calendriers_academiques: EntityTable<CalendrierAcademique, 'id'>;
   emplois_du_temps: EntityTable<EmploiDuTempsItem, 'id'>;
@@ -46,6 +49,7 @@ export const db = new Dexie('ISGI_DAC_DB') as Dexie & {
   soumissions_notes: EntityTable<SoumissionNotes, 'id'>;
   notes_provisoires: EntityTable<NoteProvisoire, 'id'>;
   publications_academiques: EntityTable<PublicationAcademique, 'id'>;
+  emplois_du_temps_semestriels: EntityTable<EmploiDuTempsSemestriel, 'id'>;
 };
 
 // Schéma IndexedDB
@@ -92,6 +96,14 @@ db.version(7).stores({
   publications_academiques: 'id, type, classe_id, semestre, publie',
   emplois_du_temps: 'id, classe_id, matiere_id, enseignant_id, jour_semaine, salle, semestre, annee_academique, statut, publie',
   notes: 'id, classe_id, matiere_id, etudiant_id, semestre, annee_academique, publie'
+});
+
+db.version(8).stores({
+  emplois_du_temps_semestriels: 'id, classe_id, semestre, annee_academique, publie'
+});
+
+db.version(9).stores({
+  presences_enseignants: 'id, enseignant_id, classe_id, matiere_id, date_cours, statut'
 });
 
 /** Helper pour vérifier si un élément académique est officiellement publié par le DAC */
@@ -325,6 +337,22 @@ export async function syncFromSupabase() {
       const { data: remotePubs, error: errPubs } = await supabase.from('publications_academiques').select('*');
       if (!errPubs && remotePubs && remotePubs.length > 0) {
         await db.publications_academiques.bulkPut(remotePubs);
+      }
+    } catch {}
+
+    // Synchroniser Présences Étudiants
+    try {
+      const { data: remotePresEtud, error: errPresEtud } = await supabase.from('presences_etudiants').select('*');
+      if (!errPresEtud && remotePresEtud && remotePresEtud.length > 0) {
+        await db.presences.bulkPut(remotePresEtud);
+      }
+    } catch {}
+
+    // Synchroniser Présences Enseignants en salle
+    try {
+      const { data: remotePresEns, error: errPresEns } = await supabase.from('presences_enseignants').select('*');
+      if (!errPresEns && remotePresEns && remotePresEns.length > 0) {
+        await db.presences_enseignants.bulkPut(remotePresEns);
       }
     } catch {}
 
