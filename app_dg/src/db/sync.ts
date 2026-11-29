@@ -150,6 +150,42 @@ export async function syncData(forcePull: boolean = false) {
       if (presData && presData.length > 0) await db.user_presences.bulkPut(presData);
     } catch {}
 
+    // 4. PULL SUPERVISION ACADÉMIQUE & GRH (Vue Direction Générale)
+    try {
+      const { data: presEtudiants } = await supabase.from('presences_etudiants').select('*');
+      if (presEtudiants && presEtudiants.length > 0) await db.presences_etudiants.bulkPut(presEtudiants);
+    } catch {}
+
+    try {
+      const { data: presProfs } = await supabase.from('presences_enseignants').select('*');
+      if (presProfs && presProfs.length > 0) await db.presences_enseignants.bulkPut(presProfs);
+    } catch {}
+
+    try {
+      const { data: notesData } = await supabase.from('notes').select('*');
+      if (notesData && notesData.length > 0) await db.notes.bulkPut(notesData);
+    } catch {}
+
+    try {
+      const { data: soumissionsData } = await supabase.from('soumissions_notes').select('*');
+      if (soumissionsData && soumissionsData.length > 0) await db.soumissions_notes.bulkPut(soumissionsData);
+    } catch {}
+
+    try {
+      const { data: sujetsData } = await supabase.from('sujets_evaluations').select('*');
+      if (sujetsData && sujetsData.length > 0) await db.sujets_evaluations.bulkPut(sujetsData);
+    } catch {}
+
+    try {
+      const { data: pointagesData } = await supabase.from('pointages_acces_personnel').select('*');
+      if (pointagesData && pointagesData.length > 0) await db.pointages_acces_personnel.bulkPut(pointagesData);
+    } catch {}
+
+    try {
+      const { data: rapportsData } = await supabase.from('rapports_journaliers_personnel').select('*');
+      if (rapportsData && rapportsData.length > 0) await db.rapports_journaliers_personnel.bulkPut(rapportsData);
+    } catch {}
+
   } catch (error) {
     console.error("Sync failed.", error);
   }

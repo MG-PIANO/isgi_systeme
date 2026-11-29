@@ -199,3 +199,169 @@ export interface NotificationItem {
   lu: boolean;
   created_at: string;
 }
+
+// ==============================================================================
+// SUPERVISION ACADÉMIQUE & DAC (POUR DIRECTION GÉNÉRALE)
+// ==============================================================================
+export interface PresenceEtudiant {
+  id: string;
+  classe_id: string;
+  matiere_id?: string;
+  etudiant_id: string;
+  date_seance: string;
+  heure_debut?: string;
+  statut: 'present' | 'absent' | 'retard' | 'justifie';
+  motif?: string;
+  enregistre_par?: string;
+  created_at?: string;
+}
+
+export interface PresenceEnseignant {
+  id: string;
+  enseignant_id: string;
+  enseignant_nom: string;
+  classe_id: string;
+  classe_nom: string;
+  matiere_id?: string;
+  matiere_nom?: string;
+  salle?: string;
+  date_cours: string;
+  heure_debut?: string;
+  heure_fin?: string;
+  statut: 'present' | 'absent' | 'justifie' | 'rattrape' | string;
+  motif_absence?: string;
+  cahier_texte?: string;
+  fichier_emargement?: { nom: string; url: string; taille?: number };
+  enregistre_par?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface Note {
+  id: string;
+  classe_id: string;
+  matiere_id: string;
+  etudiant_id: string;
+  note_cc?: number;
+  note_examen?: number;
+  note_rattrapage?: number;
+  note_finale: number;
+  semestre: string;
+  annee_academique: string;
+  saisi_par?: string;
+  publie?: boolean;
+  observations?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface NoteProvisoire {
+  id: string;
+  soumission_id: string;
+  classe_id: string;
+  matiere_id: string;
+  etudiant_id: string;
+  matricule: string;
+  nom: string;
+  prenom: string;
+  note_cc?: number;
+  note_examen?: number;
+  note_finale?: number;
+  note_rattrapage?: number;
+  mg_estimee?: number;
+  semestre: string;
+  annee_academique: string;
+  observations?: string;
+}
+
+export interface SoumissionNotes {
+  id: string;
+  classe_id: string;
+  classe_nom: string;
+  matiere_id: string;
+  matiere_nom: string;
+  matiere_code: string;
+  enseignant_id: string;
+  enseignant_nom: string;
+  semestre: string;
+  annee_academique: string;
+  type_epreuve: string;
+  statut: 'EN_ATTENTE' | 'VALIDE' | 'REJETE' | string;
+  nombre_etudiants: number;
+  moyenne_classe?: number;
+  commentaires_enseignant?: string;
+  remarques_dac?: string;
+  notes?: NoteProvisoire[];
+  date_soumission: string;
+  date_validation?: string;
+  valide_par?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SujetEvaluation {
+  id: string;
+  classe_id: string;
+  classe_nom: string;
+  matiere_id: string;
+  matiere_nom: string;
+  enseignant_id: string;
+  enseignant_nom: string;
+  type_evaluation: string;
+  semestre?: string;
+  titre: string;
+  description?: string;
+  date_limite: string;
+  modele_url?: string;
+  modele_nom?: string;
+  modele_taille?: number;
+  sujet_url?: string;
+  sujet_nom?: string;
+  sujet_taille?: number;
+  date_depot?: string;
+  statut: 'en_attente_depot' | 'depose' | 'valide' | 'a_corriger' | string;
+  commentaires_dac?: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ==============================================================================
+// GESTION DES RESSOURCES HUMAINES (GRH)
+// ==============================================================================
+export interface PointageAccesPersonnel {
+  id: string;
+  personnel_id?: string;
+  matricule: string;
+  nom_complet: string;
+  type_personnel?: string;
+  role_fonction?: string;
+  date_jour: string;
+  heure_scan: string;
+  type_scan: 'entree' | 'sortie' | string;
+  statut: 'a_l_heure' | 'en_retard' | 'sortie_normale' | 'sortie_anticipee' | string;
+  retard_minutes?: number;
+  porte_acces?: string;
+  agent_surveillant?: string;
+  created_at: string;
+}
+
+export interface RapportJournalierPersonnel {
+  id: string;
+  personnel_id?: string;
+  matricule: string;
+  nom_complet: string;
+  type_personnel: string;
+  role_fonction?: string;
+  date_jour: string;
+  heure_debut?: string;
+  heure_fin?: string;
+  heures_travaillees: number;
+  cours_ou_taches: string;
+  objectifs_atteints?: string;
+  difficultes_ou_remarques?: string;
+  statut_validation: 'en_attente' | 'valide' | 'rejete' | string;
+  valide_par?: string;
+  date_validation?: string;
+  created_at?: string;
+}

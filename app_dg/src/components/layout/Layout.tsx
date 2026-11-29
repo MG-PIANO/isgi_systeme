@@ -15,7 +15,8 @@ import {
   Lock,
   RefreshCw,
   Building2,
-  FileText
+  FileText,
+  School
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
@@ -61,11 +62,12 @@ export function Layout() {
 
   const navigation = [
     { name: 'Tableau de bord', href: '/', icon: LayoutDashboard },
-    { name: 'Prévisions & ROI', href: '/previsions-roi', icon: TrendingUp },
-    { name: 'Paiements', href: '/paiements', icon: CreditCard },
+    { name: 'Supervision Pédagogique (DAC)', href: '/academique', icon: School },
+    { name: 'Gestion des RH (GRH)', href: '/personnel', icon: Users },
+    { name: 'Paiements & Caisse', href: '/paiements', icon: CreditCard },
     { name: 'Dépenses', href: '/depenses', icon: Wallet },
-    { name: 'Inscriptions', href: '/inscriptions', icon: Users },
-    { name: 'Personnel & Équipe', href: '/personnel', icon: Users },
+    { name: 'Inscriptions', href: '/inscriptions', icon: Building2 },
+    { name: 'Prévisions & ROI', href: '/previsions-roi', icon: TrendingUp },
     { name: 'Circulaires & Verrous', href: '/systeme', icon: Lock },
     { name: 'Rapports Stratégiques', href: '/rapports', icon: FileText }
   ];

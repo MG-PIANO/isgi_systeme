@@ -12,7 +12,14 @@ import type {
   ConversationParticipant,
   MessageChat,
   UserPresence,
-  NotificationItem
+  NotificationItem,
+  PresenceEtudiant,
+  PresenceEnseignant,
+  Note,
+  SoumissionNotes,
+  SujetEvaluation,
+  PointageAccesPersonnel,
+  RapportJournalierPersonnel
 } from '../types/academic';
 
 export interface Etudiant {
@@ -136,6 +143,13 @@ const db = new Dexie('ISGIDatabase') as Dexie & {
   audit_logs: EntityTable<AuditLog, 'id'>;
   circulaires: EntityTable<Circulaire, 'id'>;
   system_locks: EntityTable<SystemLock, 'id'>;
+  presences_etudiants: EntityTable<PresenceEtudiant, 'id'>;
+  presences_enseignants: EntityTable<PresenceEnseignant, 'id'>;
+  notes: EntityTable<Note, 'id'>;
+  soumissions_notes: EntityTable<SoumissionNotes, 'id'>;
+  sujets_evaluations: EntityTable<SujetEvaluation, 'id'>;
+  pointages_acces_personnel: EntityTable<PointageAccesPersonnel, 'id'>;
+  rapports_journaliers_personnel: EntityTable<RapportJournalierPersonnel, 'id'>;
 };
 
 export const seedDatabaseIfEmpty = async () => {
@@ -176,6 +190,16 @@ db.version(2).stores({
   system_locks: 'id, cle, est_verrouille',
   depenses: 'id, date_depense, statut',
   audit_logs: 'id, date_action, module, niveau'
+});
+
+db.version(3).stores({
+  presences_etudiants: 'id, classe_id, matiere_id, etudiant_id, date_seance, statut',
+  presences_enseignants: 'id, enseignant_id, classe_id, date_cours, statut',
+  notes: 'id, classe_id, matiere_id, etudiant_id, semestre, annee_academique',
+  soumissions_notes: 'id, classe_id, matiere_id, enseignant_id, statut, semestre, annee_academique',
+  sujets_evaluations: 'id, classe_id, matiere_id, enseignant_id, statut, type_evaluation',
+  pointages_acces_personnel: 'id, matricule, personnel_id, date_jour, type_scan, statut',
+  rapports_journaliers_personnel: 'id, matricule, personnel_id, date_jour, statut_validation, type_personnel'
 });
 
 export { db };
