@@ -8,6 +8,9 @@ let currentPhoto = null; // { base64: '...', ext: 'jpg' }
 let badgeDB = [];
 let videoDB = [];
 let etudiantsDB = [];
+let personnelDB = [];
+let activeBadgeCategory = 'etudiants'; // 'etudiants' | 'personnel'
+let activePersonnelId = null;
 let academicClasses = [];
 let currentVideoPath = null;
 let currentThumbBase64 = null;
@@ -131,18 +134,33 @@ function removeLocalStudentPhoto(student) {
 async function syncLocalPhotosToSupabase() {
   const cached = getLocalStudentPhotos();
   const keys = Object.keys(cached);
-  if (!keys.length || !etudiantsDB || !etudiantsDB.length) return 0;
+  if (!keys.length) return 0;
 
   let synced = 0;
-  for (const student of etudiantsDB) {
-    const localPhoto = cached[student.matricule] || cached[String(student.id)];
-    // S'il a une photo locale mais qu'elle manque dans Supabase
-    if (localPhoto && (!student.photoPath && !student.photo_url)) {
-      try {
-        await updateStudentPhotoInSupabase(student, localPhoto);
-        synced++;
-      } catch (err) {
-        console.warn(`Sync photo échoué pour ${student.matricule}:`, err);
+  if (etudiantsDB && etudiantsDB.length) {
+    for (const student of etudiantsDB) {
+      const localPhoto = cached[student.matricule] || cached[String(student.id)];
+      // S'il a une photo locale mais qu'elle manque dans Supabase
+      if (localPhoto && (!student.photoPath && !student.photo_url)) {
+        try {
+          await updateStudentPhotoInSupabase(student, localPhoto);
+          synced++;
+        } catch (err) {
+          console.warn(`Sync photo échoué pour ${student.matricule}:`, err);
+        }
+      }
+    }
+  }
+  if (personnelDB && personnelDB.length) {
+    for (const person of personnelDB) {
+      const localPhoto = cached[person.matricule] || cached[String(person.id)];
+      if (localPhoto && (!person.photoPath && !person.photo_url)) {
+        try {
+          await updateStudentPhotoInSupabase(person, localPhoto);
+          synced++;
+        } catch (err) {
+          console.warn(`Sync photo échoué pour personnel ${person.matricule}:`, err);
+        }
       }
     }
   }
@@ -161,14 +179,29 @@ async function syncLocalPhotosManually() {
   showLoading(`Synchronisation des photos locales (${keys.length} détectées)...`);
   try {
     let synced = 0;
-    for (const student of etudiantsDB) {
-      const localPhoto = cached[student.matricule] || cached[String(student.id)];
-      if (localPhoto) {
-        try {
-          await updateStudentPhotoInSupabase(student, localPhoto);
-          synced++;
-        } catch (e) {
-          console.warn(`Erreur sync photo pour ${student.matricule}:`, e);
+    if (etudiantsDB && etudiantsDB.length) {
+      for (const student of etudiantsDB) {
+        const localPhoto = cached[student.matricule] || cached[String(student.id)];
+        if (localPhoto) {
+          try {
+            await updateStudentPhotoInSupabase(student, localPhoto);
+            synced++;
+          } catch (e) {
+            console.warn(`Erreur sync photo pour ${student.matricule}:`, e);
+          }
+        }
+      }
+    }
+    if (personnelDB && personnelDB.length) {
+      for (const person of personnelDB) {
+        const localPhoto = cached[person.matricule] || cached[String(person.id)];
+        if (localPhoto) {
+          try {
+            await updateStudentPhotoInSupabase(person, localPhoto);
+            synced++;
+          } catch (e) {
+            console.warn(`Erreur sync photo pour personnel ${person.matricule}:`, e);
+          }
         }
       }
     }
@@ -444,6 +477,30 @@ function filterBadgeStudentList() {
   renderBadgeStudioStudents();
 }
 
+function switchBadgeCategory(category) {
+  activeBadgeCategory = category;
+  const btnEtud = document.getElementById('btnCatEtudiants');
+  const btnPers = document.getElementById('btnCatPersonnel');
+  const catTitle = document.getElementById('badgeCategoryTitle');
+
+  if (category === 'personnel') {
+    if (btnEtud) { btnEtud.className = 'btn btn-sm btn-outline'; }
+    if (btnPers) { btnPers.className = 'btn btn-sm btn-primary'; }
+    if (catTitle) { catTitle.innerHTML = 'Personnel GRH (<span id="badgeStudentCount">0</span>)'; }
+    if (!activePersonnelId && personnelDB.length > 0) {
+      selectPersonnelForBadge(personnelDB[0].id || personnelDB[0].matricule);
+    }
+  } else {
+    if (btnEtud) { btnEtud.className = 'btn btn-sm btn-primary'; }
+    if (btnPers) { btnPers.className = 'btn btn-sm btn-outline'; }
+    if (catTitle) { catTitle.innerHTML = 'Étudiants (<span id="badgeStudentCount">0</span>)'; }
+    if (!activeStudentId && etudiantsDB.length > 0) {
+      selectStudentForBadge(etudiantsDB[0].id || etudiantsDB[0].matricule);
+    }
+  }
+  renderBadgeStudioStudents();
+}
+
 function setStudentListFilter(filter, btn) {
   studioFilter = filter;
   document.querySelectorAll('.badge-pill-btn').forEach(b => b.classList.remove('active'));
@@ -458,6 +515,54 @@ function renderBadgeStudioStudents() {
 
   const search = (document.getElementById('badgeStudentSearch')?.value || '').toLowerCase().trim();
 
+  if (activeBadgeCategory === 'personnel') {
+    const filtered = personnelDB.filter(p => {
+      const textMatch = !search ||
+        `${p.nom} ${p.prenom} ${p.matricule} ${p.type_personnel} ${p.niveau}`.toLowerCase().includes(search);
+      if (!textMatch) return false;
+
+      if (studioFilter === 'has-photo') return !!p.photo;
+      if (studioFilter === 'no-photo') return !p.photo;
+      return true;
+    });
+
+    if (countEl) countEl.textContent = filtered.length;
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="empty-state-sm">Aucun personnel trouvé dans la base du comptable.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(p => {
+      const isAct = p.id === activePersonnelId || p.matricule === document.getElementById('badge-matricule')?.value;
+      const hasPhoto = !!p.photo;
+      const rawSrc = p.photo ? (p.photo.startsWith('data:') || p.photo.startsWith('http') ? p.photo : `../${p.photo}`) : null;
+      const photoSrc = rawSrc ? normalizeStorageUrl(rawSrc) : null;
+
+      return `
+        <div class="badge-student-item ${isAct ? 'active' : ''}" onclick="selectPersonnelForBadge('${p.id || p.matricule}')">
+          <div class="bs-avatar" style="background:#4338ca">
+            ${photoSrc ? `<img src="${photoSrc}" alt="${p.nom}" />` : `<span>${(p.nom||'?')[0]}${(p.prenom||'?')[0]}</span>`}
+          </div>
+          <div class="bs-info">
+            <div class="bs-name">${p.nom} ${p.prenom}</div>
+            <div class="bs-meta">
+              <span>${p.matricule}</span>
+              <span class="bs-badge-pill ${hasPhoto ? 'has-photo' : 'no-photo'}">
+                ${hasPhoto ? '📷 Photo OK' : '⚠ Sans photo'}
+              </span>
+            </div>
+            <div style="font-size:10px;color:var(--text-muted);margin-top:2px">
+              ${p.type_personnel === 'enseignant' ? '👨‍🏫 Enseignant' : `💼 ${p.niveau}`}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  // Catégorie Étudiants (Par défaut)
   const filtered = etudiantsDB.filter(s => {
     const textMatch = !search ||
       `${s.nom} ${s.prenom} ${s.matricule} ${s.filiere}`.toLowerCase().includes(search);
@@ -500,11 +605,59 @@ function renderBadgeStudioStudents() {
   }).join('');
 }
 
+function selectPersonnelForBadge(idOrMat) {
+  const person = personnelDB.find(p => p.id === idOrMat || p.matricule === idOrMat);
+  if (!person) return;
+
+  activePersonnelId = person.id || person.matricule;
+  activeStudentId = null;
+  activeBadgeCategory = 'personnel';
+  badgePhotoTransform = { zoom: 1, offsetX: 0, offsetY: 0 };
+  const zoomInput = document.getElementById('badge-photo-zoom');
+  if (zoomInput) zoomInput.value = '1';
+
+  if (document.getElementById('badge-nom')) document.getElementById('badge-nom').value = person.nom || '';
+  if (document.getElementById('badge-prenom')) document.getElementById('badge-prenom').value = person.prenom || '';
+  if (document.getElementById('badge-matricule')) document.getElementById('badge-matricule').value = person.matricule || '';
+  if (document.getElementById('badge-lieu')) document.getElementById('badge-lieu').value = person.lieu || person.telephone || 'Brazzaville';
+  
+  const filiereEl = document.getElementById('badge-filiere');
+  if (filiereEl) {
+    if (person.filiere && !Array.from(filiereEl.options).some(o => o.value === person.filiere)) {
+      filiereEl.add(new Option(person.filiere, person.filiere));
+    }
+    filiereEl.value = person.filiere;
+  }
+  const niveauEl = document.getElementById('badge-niveau');
+  if (niveauEl) {
+    if (person.niveau && !Array.from(niveauEl.options).some(o => o.value === person.niveau)) {
+      niveauEl.add(new Option(person.niveau, person.niveau));
+    }
+    niveauEl.value = person.niveau;
+  }
+
+  if (!person.photo) {
+    const cached = getLocalStudentPhotos();
+    person.photo = (person.matricule && cached[person.matricule]) || (person.id && cached[String(person.id)]) || null;
+  }
+
+  if (person.photo) {
+    setStudentPhotoData(person.photo, false, false);
+  } else {
+    clearStudentPhoto(false, false);
+  }
+
+  renderBadgeStudioStudents();
+  renderOfficialBadgeCanvas();
+}
+
 function selectStudentForBadge(idOrMat) {
   const student = etudiantsDB.find(s => s.id === idOrMat || s.matricule === idOrMat);
   if (!student) return;
 
   activeStudentId = student.id || student.matricule;
+  activePersonnelId = null;
+  activeBadgeCategory = 'etudiants';
   badgePhotoTransform = { zoom: 1, offsetX: 0, offsetY: 0 };
   const zoomInput = document.getElementById('badge-photo-zoom');
   if (zoomInput) zoomInput.value = '1';
@@ -563,9 +716,27 @@ async function selectStudentPhoto() {
 }
 
 function getCurrentBadgeStudent(matricule = document.getElementById('badge-matricule')?.value) {
-  return etudiantsDB.find(student =>
-    student.matricule === matricule && (!activeStudentId || student.id === activeStudentId)
-  );
+  const cleanMat = (matricule || '').trim().toLowerCase();
+  if (activeBadgeCategory === 'personnel') {
+    if (activePersonnelId) {
+      const byId = personnelDB.find(p => p.id === activePersonnelId || p.matricule === activePersonnelId);
+      if (byId) return byId;
+    }
+    if (cleanMat) {
+      const byMat = personnelDB.find(p => (p.matricule || '').toLowerCase() === cleanMat);
+      if (byMat) return byMat;
+    }
+    return personnelDB[0] || null;
+  }
+  if (activeStudentId) {
+    const byId = etudiantsDB.find(s => s.id === activeStudentId || s.matricule === activeStudentId);
+    if (byId) return byId;
+  }
+  if (cleanMat) {
+    const byMat = etudiantsDB.find(s => (s.matricule || '').toLowerCase() === cleanMat);
+    if (byMat) return byMat;
+  }
+  return null;
 }
 
 function setStudentPhotoData(base64Data, notify = true, persist = true) {
@@ -643,7 +814,8 @@ async function updateStudentPhotoInSupabase(student, dataUrl) {
     if (!imageBlob) throw new Error('La conversion de la photo a échoué.');
 
     // 2. Téléverser vers Supabase Storage (bucket : student-photos)
-    nextPath = `photos/${student.id || student.matricule}/${Date.now()}.jpg`;
+    const folderPrefix = (student.type_personnel || activeBadgeCategory === 'personnel') ? 'personnel' : 'photos';
+    nextPath = `${folderPrefix}/${student.id || student.matricule}/${Date.now()}.jpg`;
     const encodedPath = nextPath.split('/').map(encodeURIComponent).join('/');
     try {
       await supabaseRequest(`/storage/v1/object/student-photos/${encodedPath}`, {
@@ -655,7 +827,7 @@ async function updateStudentPhotoInSupabase(student, dataUrl) {
       signedNextPhoto = await getSignedStorageUrl('student-photos', nextPath);
     } catch (storageErr) {
       console.warn('Téléversement Storage impossible (RLS ou permissions). Sauvegarde directe dans la base de données:', storageErr);
-      // Repli immédiat : stocker l'image optimisée directement dans etudiants.photo_url
+      // Repli immédiat : stocker l'image optimisée directement dans la colonne photo_url
       // Cela garantit que TOUS les ordinateurs et téléphones verront la photo instantanément !
       const fallbackDataUrl = offCanvas.toDataURL('image/jpeg', 0.85);
       nextPath = fallbackDataUrl;
@@ -663,8 +835,10 @@ async function updateStudentPhotoInSupabase(student, dataUrl) {
     }
   }
 
-  // 4. Mettre à jour la colonne photo_url dans la table etudiants pour TOUS les postes
-  await supabaseRequest(`/rest/v1/etudiants?id=eq.${student.id}`, {
+  // 4. Mettre à jour la colonne photo_url dans la table etudiants ou personnel pour TOUS les postes
+  const isPersonnel = !!(student.type_personnel || activeBadgeCategory === 'personnel');
+  const targetTable = isPersonnel ? 'personnel' : 'etudiants';
+  await supabaseRequest(`/rest/v1/${targetTable}?id=eq.${student.id}`, {
     method: 'PATCH',
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ photo_url: nextPath })
@@ -674,7 +848,7 @@ async function updateStudentPhotoInSupabase(student, dataUrl) {
   student.photo = signedNextPhoto || null;
 
   // 5. Supprimer l'ancienne photo du Storage si elle a changé
-  if (previousPath && previousPath !== nextPath) {
+  if (previousPath && previousPath !== nextPath && !previousPath.startsWith('data:')) {
     try {
       await deleteStorageObjects('student-photos', [previousPath]);
     } catch (e) {
@@ -724,19 +898,29 @@ function startPhonePhotoSession() {
   const nom = (document.getElementById('badge-nom')?.value || '').trim();
   const prenom = (document.getElementById('badge-prenom')?.value || '').trim();
   const matricule = (document.getElementById('badge-matricule')?.value || '').trim();
+  const currentSubject = getCurrentBadgeStudent(matricule);
 
-  if (!matricule || !getCurrentBadgeStudent(matricule)) {
-    toast('Sélectionnez un étudiant réel de la base avant la capture mobile.', 'info');
+  if (!matricule || !currentSubject) {
+    toast(activeBadgeCategory === 'personnel'
+      ? 'Sélectionnez un membre du personnel dans la liste avant la capture mobile.'
+      : 'Sélectionnez un étudiant réel de la base avant la capture mobile.', 'info');
     return;
   }
 
   currentPhoneSessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
   const localIp = '172.16.202.33';
-  const url = `http://${localIp}/isgi_system/studio_photo_mobile.php?session=${currentPhoneSessionId}&matricule=${encodeURIComponent(matricule)}&nom=${encodeURIComponent(nom)}&prenom=${encodeURIComponent(prenom)}`;
+  const roleInfo = currentSubject.type_personnel ? (currentSubject.type_personnel === 'enseignant' ? 'Enseignant' : 'Personnel') : '';
+  const url = `http://${localIp}/isgi_system/studio_photo_mobile.php?session=${currentPhoneSessionId}&matricule=${encodeURIComponent(matricule)}&nom=${encodeURIComponent(nom)}&prenom=${encodeURIComponent(prenom)}${roleInfo ? `&classe=${encodeURIComponent(roleInfo)}` : ''}`;
 
   // Generate QR code for phone scan
   const qrCanvas = document.getElementById('phoneQRCanvas');
   if (qrCanvas && typeof QRCode !== 'undefined') {
+    QRCode.toCanvas(qrCanvas, url, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#003087', light: '#ffffff' }
+    });
+  }
     QRCode.toCanvas(qrCanvas, url, {
       width: 220,
       margin: 1,
@@ -950,7 +1134,19 @@ function buildBadgeQrPayload(student) {
   const nom = (student?.nom || '').trim();
   const prenom = (student?.prenom || '').trim();
   if (!matricule && !nom && !prenom) {
-    return 'ISGI-BADGE-ETUDIANT';
+    return 'ISGI-BADGE-OFFICIEL';
+  }
+
+  if (student?.type_personnel || activeBadgeCategory === 'personnel') {
+    return JSON.stringify({
+      type: 'ISGI_PERSONNEL',
+      version: 1,
+      matricule: matricule.toUpperCase(),
+      nom: nom.toUpperCase(),
+      prenom: prenom,
+      type_personnel: student?.type_personnel || 'administratif',
+      role: student?.role_administratif || student?.niveau || ''
+    });
   }
 
   return JSON.stringify({
@@ -1409,6 +1605,7 @@ function resetBadgeForm() {
   if (document.getElementById('badge-filiere')) document.getElementById('badge-filiere').value = '';
   if (document.getElementById('badge-niveau')) document.getElementById('badge-niveau').value = '';
   activeStudentId = null;
+  activePersonnelId = null;
   clearStudentPhoto(false);
   renderBadgeStudioStudents();
   renderOfficialBadgeCanvas();
@@ -2275,11 +2472,14 @@ function fillOptions(selectId, values, placeholder) {
 function populateAcademicOptions() {
   const filieres = [
     ...academicClasses.map(item => item.filiere),
-    ...etudiantsDB.map(item => item.filiere)
+    ...etudiantsDB.map(item => item.filiere),
+    'ADMINISTRATION ISGI',
+    'CORPS ENSEIGNANT'
   ];
   const niveaux = [
     ...academicClasses.map(item => item.niveau),
-    ...etudiantsDB.map(item => item.niveau)
+    ...etudiantsDB.map(item => item.niveau),
+    ...personnelDB.map(item => item.niveau)
   ];
   const annees = [
     ...academicClasses.map(item => item.annee_academique),
@@ -2304,15 +2504,17 @@ async function loadSupabaseData() {
   // S'assurer que le bucket de photos existe dans Supabase Storage
   await ensureStorageBucket('student-photos');
   try {
-    const [students, classes, badgesResult, videos, parametersResult] = await Promise.all([
+    const [students, classes, badgesResult, videos, parametersResult, personnelRows] = await Promise.all([
       fetchSupabaseRows('etudiants', 'select=*&order=nom.asc'),
       fetchSupabaseRows('classes', 'select=*&order=nom.asc'),
       fetchOptionalSupabaseRows('informaticien_badges', 'select=*&order=date_generation.desc'),
       fetchSupabaseRows('videos', 'select=*&order=created_at.desc'),
-      fetchOptionalSupabaseRows('informaticien_parametres', 'select=*&id=eq.global')
+      fetchOptionalSupabaseRows('informaticien_parametres', 'select=*&id=eq.global'),
+      fetchOptionalSupabaseRows('personnel', 'select=*&order=nom.asc')
     ]);
     const badges = badgesResult || [];
     const parameters = parametersResult || [];
+    const rawPersonnel = personnelRows || [];
     const missingTables = [
       ...(badgesResult === null ? ['informaticien_badges'] : []),
       ...(parametersResult === null ? ['informaticien_parametres'] : [])
@@ -2371,6 +2573,40 @@ async function loadSupabaseData() {
     if (photoLoadFailures.length) {
       toast(`Impossible de charger ${photoLoadFailures.length} photo(s) étudiant. Les fiches et les badges restent disponibles; vérifiez le stockage Supabase.`, 'error');
     }
+    personnelDB = await Promise.all(rawPersonnel.map(async p => {
+      const photoPath = p.photo_url && !/^https?:\/\//i.test(p.photo_url) && p.photo_url !== 'local' ? p.photo_url : null;
+      let photo = null;
+      if (photoPath) {
+        try {
+          photo = await getSignedStorageDataUrl('student-photos', photoPath);
+        } catch (error) {
+          console.warn(`Photo personnel indisponible (${p.matricule}):`, error);
+        }
+      }
+      if (!photo) {
+        if (p.matricule && cachedPhotos[p.matricule]) {
+          photo = cachedPhotos[p.matricule];
+        } else if (p.id && cachedPhotos[String(p.id)]) {
+          photo = cachedPhotos[String(p.id)];
+        }
+      } else {
+        saveLocalStudentPhoto(p, photo);
+      }
+      return {
+        ...p,
+        id: String(p.id),
+        nom: p.nom || '',
+        prenom: p.prenom || '',
+        matricule: p.matricule || '',
+        type_personnel: p.type_personnel || 'administratif',
+        filiere: p.type_personnel === 'enseignant' ? 'CORPS ENSEIGNANT' : 'ADMINISTRATION ISGI',
+        niveau: p.role_administratif || (p.type_personnel === 'enseignant' ? 'Professeur / Formateur' : 'Personnel'),
+        lieu: p.telephone || '',
+        photoPath,
+        photo
+      };
+    }));
+
     academicClasses = classes.map(item => ({
       id: String(item.id),
       nom: item.nom || item.code || String(item.id),
