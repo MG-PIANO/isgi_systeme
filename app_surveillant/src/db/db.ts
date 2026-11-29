@@ -9,6 +9,13 @@ import type {
   Personnel,
   PointagePersonnel
 } from '../types';
+import type {
+  Conversation,
+  ConversationParticipant,
+  MessageChat,
+  UserPresence,
+  NotificationItem
+} from '../types/messenger';
 import { getDateAujourdhui, calculerStatsJour } from '../services/scanEngine';
 
 export interface ParametreItem {
@@ -24,6 +31,11 @@ export const db = new Dexie('ISGI_SURVEILLANT_DB') as Dexie & {
   salles: EntityTable<Salle, 'id'>;
   emplois_du_temps: EntityTable<EmploiDuTempsItem, 'id'>;
   parametres: EntityTable<ParametreItem, 'cle'>;
+  conversations: EntityTable<Conversation, 'id'>;
+  conversation_participants: EntityTable<ConversationParticipant, 'id'>;
+  messages: EntityTable<MessageChat, 'id'>;
+  user_presences: EntityTable<UserPresence, 'user_id'>;
+  notifications: EntityTable<NotificationItem, 'id'>;
 };
 
 // Schéma IndexedDB local
@@ -36,6 +48,26 @@ db.version(2).stores({
   emplois_du_temps: 'id, classe_nom, matiere_nom, jour_semaine, salle_nom',
   parametres: 'cle'
 });
+
+db.version(3).stores({
+  conversations: 'id, type, titre, created_by, dernier_message_date',
+  conversation_participants: 'id, conversation_id, user_id, statut_role, statut_invitation',
+  messages: 'id, conversation_id, sender_id, type_message, created_at',
+  user_presences: 'user_id, nom_complet, en_ligne, derniere_connexion',
+  notifications: 'id, user_id, type, lu, created_at'
+});
+
+export async function pushItemToSupabase(table: string, item: any) {
+  try {
+    const { is_synced, last_modified_at, ...cleanItem } = item;
+    const { error } = await supabase.from(table).upsert(cleanItem);
+    if (error) {
+      console.warn(`[Supabase push ${table}]`, error.message);
+    }
+  } catch (e) {
+    console.warn(`[Supabase push catch ${table}]`, e);
+  }
+}
 
 /**
  * Enregistre ou met à jour un pointage personnel dans Dexie et Supabase
@@ -250,6 +282,23 @@ export async function synchroniserAvecSupabase(): Promise<{ countEtudiants: numb
 
     if (!errPointagesPers && remotePointagesPers && remotePointagesPers.length > 0) {
       await db.pointages_personnel.bulkPut(remotePointagesPers);
+    }
+
+    // 5. Synchroniser le Messenger (Conversations, Messages, Présences)
+    try {
+      const { data: convs } = await supabase.from('conversations').select('*');
+      if (convs && convs.length > 0) await db.conversations.bulkPut(convs);
+
+      const { data: parts } = await supabase.from('conversation_participants').select('*');
+      if (parts && parts.length > 0) await db.conversation_participants.bulkPut(parts);
+
+      const { data: msgs } = await supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(200);
+      if (msgs && msgs.length > 0) await db.messages.bulkPut(msgs);
+
+      const { data: pres } = await supabase.from('user_presences').select('*');
+      if (pres && pres.length > 0) await db.user_presences.bulkPut(pres);
+    } catch (e) {
+      console.warn('Sync messenger différée:', e);
     }
   } catch (err) {
     console.warn('Synchronisation Supabase en mode hors-ligne:', err);

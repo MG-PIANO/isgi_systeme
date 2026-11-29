@@ -88,6 +88,13 @@
           <span>Liste des Badges</span>
         </button>
 
+        <div class="nav-section-label">COMMUNICATION</div>
+        <button class="nav-item" data-page="messenger" onclick="navigate('messenger')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Messenger ISGI</span>
+          <span class="nav-badge" id="messengerOnlineBadge" style="background:var(--emerald);color:white">LIVE</span>
+        </button>
+
         <div class="nav-section-label">MÉDIATHÈQUE</div>
         <button class="nav-item" data-page="videos" onclick="navigate('videos')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
@@ -737,6 +744,61 @@
           </div>
         </div>
       </section>
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- PAGE: MESSENGER ISGI                                     -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <div class="page hidden" id="page-messenger">
+        <div class="page-header" style="margin-bottom:12px">
+          <div>
+            <h2>Messenger Collaboratif ISGI</h2>
+            <p class="subtitle">Messagerie instantanée en direct avec la Direction, le DAC, la Comptabilité, les Professeurs et les Étudiants.</p>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="initMessengerInformaticien(true)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Actualiser
+          </button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:300px 1fr;gap:16px;height:calc(100vh - 160px);background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+          <!-- Liste des conversations / annuaire -->
+          <div style="border-right:1px solid var(--border);display:flex;flex-direction:column;background:var(--bg)">
+            <div style="padding:12px;border-bottom:1px solid var(--border)">
+              <input type="text" id="messengerSearch" placeholder="Rechercher contact..." oninput="filterMessengerUsers()" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:12px" />
+            </div>
+            <div id="messengerUserList" style="flex:1;overflow-y:auto;padding:8px" class="custom-scroll">
+              <div style="text-align:center;padding:20px;font-size:12px;color:var(--text-muted)">Chargement des contacts...</div>
+            </div>
+          </div>
+
+          <!-- Zone de discussion active -->
+          <div style="display:flex;flex-direction:column;background:var(--bg-card)">
+            <!-- Header du chat -->
+            <div id="messengerChatHeader" style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div id="activeContactAvatar" style="width:36px;height:36px;border-radius:50%;background:var(--orange);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px">?</div>
+                <div>
+                  <h4 id="activeContactName" style="margin:0;font-size:14px">Sélectionnez un contact</h4>
+                  <p id="activeContactStatus" style="margin:0;font-size:11px;color:var(--text-muted)">Pour démarrer une discussion</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Messages -->
+            <div id="messengerMessagesContainer" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px" class="custom-scroll">
+              <div style="margin:auto;text-align:center;color:var(--text-muted);font-size:13px">
+                Sélectionnez un contact à gauche pour afficher la conversation ou envoyer un message.
+              </div>
+            </div>
+
+            <!-- Formulaire d'envoi -->
+            <form id="messengerSendForm" onsubmit="sendMessengerMessage(event)" style="padding:12px;border-top:1px solid var(--border);display:flex;gap:8px">
+              <input type="text" id="messengerInputText" placeholder="Écrivez votre message..." style="flex:1;padding:10px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px" required />
+              <button type="submit" class="btn btn-primary" style="padding:10px 18px;font-weight:700">Envoyer</button>
+            </form>
+          </div>
+        </div>
+      </div>
 
       <!-- ══ PAGE: PARAMETRES ══ -->
       <section id="page-parametres" class="page">

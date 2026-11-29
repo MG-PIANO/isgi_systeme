@@ -8,6 +8,7 @@ import { BadgesPage } from './components/badges/BadgesPage';
 import { SallesPage } from './components/salles/SallesPage';
 import { EmploiDuTempsPage } from './components/emploi_du_temps/EmploiDuTempsPage';
 import { ParametresPage } from './components/parametres/ParametresPage';
+import { MessengerPage } from './components/messenger/MessengerPage';
 import { LoginPage } from './components/auth/LoginPage';
 import { initialiserBaseSurveillant, db } from './db/db';
 import { supabase } from './db/supabaseClient';
@@ -158,6 +159,7 @@ export const App: React.FC = () => {
           {activeTab === 'badges' && <BadgesPage />}
           {activeTab === 'salles' && <SallesPage />}
           {activeTab === 'edt' && <EmploiDuTempsPage />}
+          {activeTab === 'messenger' && <MessengerPage />}
           {activeTab === 'parametres' && <ParametresPage />}
         </main>
       </div>

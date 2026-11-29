@@ -3213,8 +3213,195 @@ function initTemplateDragDrop() {
   });
 }
 
+// ═══════════════════════════════════════════════════════
+//  MODULE MESSENGER POUR INFORMATICIEN
+// ═══════════════════════════════════════════════════════
+let messengerUsers = [];
+let messengerActiveContact = null;
+let messengerActiveConv = null;
+
+async function updateInformaticienPresence(online = true) {
+  if (!currentInformaticienProfile?.id) return;
+  try {
+    const payload = {
+      user_id: currentInformaticienProfile.id,
+      nom_complet: currentInformaticienProfile.nom_complet || currentInformaticienProfile.email || 'Service Informatique',
+      role: 'informaticien',
+      en_ligne: online,
+      derniere_connexion: new Date().toISOString(),
+      statut_perso: online ? 'En ligne sur l’espace Informaticien' : 'Hors ligne'
+    };
+    await fetchFromSupabase('user_presences', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    console.warn('Erreur présence informaticien:', e);
+  }
+}
+
+async function initMessengerInformaticien(force = false) {
+  await updateInformaticienPresence(true);
+  try {
+    const [presences, etudiants] = await Promise.all([
+      fetchOptionalSupabaseRows('user_presences', 'select=*&order=nom_complet.asc'),
+      fetchOptionalSupabaseRows('etudiants', 'select=id,matricule,nom,prenom,filiere&order=nom.asc&limit=100')
+    ]);
+
+    const myId = currentInformaticienProfile?.id;
+    const usersMap = new Map();
+
+    (presences || []).forEach(p => {
+      if (p.user_id !== myId) {
+        const isOnline = p.en_ligne && p.derniere_connexion && (Date.now() - new Date(p.derniere_connexion).getTime() < 3 * 60 * 1000);
+        usersMap.set(p.user_id, {
+          id: p.user_id,
+          nom: p.nom_complet || 'Utilisateur',
+          role: p.role || 'Personnel',
+          isOnline: !!isOnline
+        });
+      }
+    });
+
+    (etudiants || []).forEach(e => {
+      const eId = e.id || `etud_${e.matricule}`;
+      if (!usersMap.has(eId) && eId !== myId) {
+        usersMap.set(eId, {
+          id: eId,
+          nom: `${e.nom} ${e.prenom}`,
+          role: `Étudiant (${e.filiere || 'ISGI'})`,
+          isOnline: false
+        });
+      }
+    });
+
+    messengerUsers = Array.from(usersMap.values());
+    renderMessengerUserList();
+  } catch (err) {
+    console.error('Erreur chargement messenger:', err);
+  }
+}
+
+function renderMessengerUserList(filter = '') {
+  const container = document.getElementById('messengerUserList');
+  if (!container) return;
+  const q = filter.trim().toLowerCase();
+  const list = messengerUsers.filter(u => !q || u.nom.toLowerCase().includes(q) || u.role.toLowerCase().includes(q));
+
+  if (list.length === 0) {
+    container.innerHTML = '<div style="text-align:center;padding:20px;font-size:12px;color:var(--text-muted)">Aucun contact trouvé</div>';
+    return;
+  }
+
+  container.innerHTML = list.map(u => `
+    <div onclick="selectMessengerContact('${u.id}')" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:4px;background:${messengerActiveContact?.id === u.id ? 'var(--bg-card)' : 'transparent'};border:${messengerActiveContact?.id === u.id ? '1px solid var(--orange)' : '1px solid transparent'}">
+      <div style="position:relative">
+        <div style="width:32px;height:32px;border-radius:50%;background:var(--orange);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">
+          ${u.nom.charAt(0).toUpperCase()}
+        </div>
+        ${u.isOnline ? '<span style="position:absolute;bottom:0;right:0;width:8px;height:8px;border-radius:50%;background:#10b981;border:1.5px solid white"></span>' : ''}
+      </div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)">${u.nom}</div>
+        <div style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.isOnline ? '🟢 En ligne' : 'Hors ligne'} · ${u.role}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterMessengerUsers() {
+  const input = document.getElementById('messengerSearch');
+  renderMessengerUserList(input ? input.value : '');
+}
+
+async function selectMessengerContact(contactId) {
+  const contact = messengerUsers.find(u => u.id === contactId);
+  if (!contact) return;
+  messengerActiveContact = contact;
+  renderMessengerUserList(document.getElementById('messengerSearch')?.value || '');
+
+  const avatar = document.getElementById('activeContactAvatar');
+  const nameEl = document.getElementById('activeContactName');
+  const statusEl = document.getElementById('activeContactStatus');
+  if (avatar) avatar.textContent = contact.nom.charAt(0).toUpperCase();
+  if (nameEl) nameEl.textContent = contact.nom;
+  if (statusEl) statusEl.textContent = `${contact.isOnline ? '🟢 En ligne' : 'Hors ligne'} · ${contact.role}`;
+
+  await loadMessengerConversation(contact);
+}
+
+async function loadMessengerConversation(contact) {
+  const container = document.getElementById('messengerMessagesContainer');
+  if (!container) return;
+  container.innerHTML = '<div style="margin:auto;color:var(--text-muted);font-size:12px">Chargement des messages...</div>';
+
+  try {
+    const myId = currentInformaticienProfile?.id;
+    // Récupérer les messages directs récents entre myId et contact.id
+    const msgs = await fetchOptionalSupabaseRows('messages', `select=*&or=(and(sender_id.eq.${myId},destinataire_id.eq.${contact.id}),and(sender_id.eq.${contact.id},destinataire_id.eq.${myId}))&order=created_at.asc&limit=50`);
+
+    if (!msgs || msgs.length === 0) {
+      container.innerHTML = `<div style="margin:auto;text-align:center;color:var(--text-muted);font-size:12px">Aucun message pour l'instant. Dites bonjour à ${contact.nom} !</div>`;
+      return;
+    }
+
+    container.innerHTML = msgs.map(m => {
+      const isMe = m.sender_id === myId;
+      return `
+        <div style="display:flex;flex-direction:column;align-items:${isMe ? 'flex-end' : 'flex-start'}">
+          <div style="max-width:70%;padding:8px 12px;border-radius:12px;font-size:12px;background:${isMe ? 'var(--orange)' : 'var(--bg)'};color:${isMe ? 'white' : 'var(--text)'};border:${isMe ? 'none' : '1px solid var(--border)'}">
+            ${m.contenu || ''}
+          </div>
+          <span style="font-size:9px;color:var(--text-muted);margin-top:2px">${new Date(m.created_at).toLocaleTimeString().slice(0, 5)}</span>
+        </div>
+      `;
+    }).join('');
+    container.scrollTop = container.scrollHeight;
+  } catch (e) {
+    container.innerHTML = '<div style="margin:auto;color:var(--text-muted);font-size:12px">Démarrer la discussion</div>';
+  }
+}
+
+async function sendMessengerMessage(e) {
+  e.preventDefault();
+  const input = document.getElementById('messengerInputText');
+  if (!input || !input.value.trim() || !messengerActiveContact) return;
+
+  const myId = currentInformaticienProfile?.id;
+  const myName = currentInformaticienProfile?.nom_complet || 'Service Informatique';
+  const text = input.value.trim();
+  input.value = '';
+
+  const msgPayload = {
+    conversation_id: `conv_${myId}_${messengerActiveContact.id}`,
+    sender_id: myId,
+    sender_nom: myName,
+    destinataire_id: messengerActiveContact.id,
+    type_message: 'texte',
+    contenu: text,
+    created_at: new Date().toISOString()
+  };
+
+  try {
+    await fetchFromSupabase('messages', {
+      method: 'POST',
+      body: JSON.stringify(msgPayload)
+    });
+    await loadMessengerConversation(messengerActiveContact);
+  } catch (err) {
+    toast('Erreur lors de l’envoi du message', 'error');
+  }
+}
+
+window.initMessengerInformaticien = initMessengerInformaticien;
+window.filterMessengerUsers = filterMessengerUsers;
+window.selectMessengerContact = selectMessengerContact;
+window.sendMessengerMessage = sendMessengerMessage;
+
 // Initialiser le drag & drop une fois le DOM prêt
 document.addEventListener('DOMContentLoaded', () => {
-  // Petit délai pour s'assurer que initBadgeStudio() est terminé
   setTimeout(initTemplateDragDrop, 500);
+  setInterval(() => updateInformaticienPresence(true), 45000);
 });
+window.addEventListener('beforeunload', () => updateInformaticienPresence(false));

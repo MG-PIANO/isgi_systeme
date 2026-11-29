@@ -17,13 +17,15 @@ import {
   UsersRound,
   Video,
   X,
+  MessageSquare,
+  Send,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { portalRequest, supabase } from './supabase'
 import type { AccountStatus, Attendance, Grade, Payment, PortalDashboard, Student, TimetableItem } from './types'
 
 type Screen = 'login' | 'register' | 'pending' | 'activation' | 'dashboard'
-type Section = 'overview' | 'grades' | 'attendance' | 'payments' | 'timetable' | 'badge' | 'videos'
+type Section = 'overview' | 'grades' | 'attendance' | 'payments' | 'timetable' | 'badge' | 'videos' | 'messenger'
 
 const syntheticEmail = (username: string) => `${username.trim().toLowerCase()}@accounts.isgi.cg`
 
@@ -265,6 +267,7 @@ export function App() {
     { id: 'payments', label: 'Mes paiements', icon: CreditCard },
     { id: 'timetable', label: 'Emploi du temps', icon: CalendarDays },
     { id: 'badge', label: 'Mon badge', icon: ShieldCheck },
+    { id: 'messenger', label: 'Messenger ISGI', icon: MessageSquare },
     { id: 'videos', label: 'Vidéothèque', icon: Video },
   ]
 
@@ -331,6 +334,10 @@ function renderSection(
 
   if (section === 'videos') return <section className="content-section"><div className="section-heading"><div><span className="eyebrow">CONTENUS PÉDAGOGIQUES</span><h2>Vidéothèque</h2></div></div><div className="video-grid">{dashboard.videos.map((video) => <article className="video-card" key={video.id}>{video.url_miniature && <img className="video-thumb" src={video.url_miniature} alt="" />}<div className="video-content"><span className="video-tag">{video.visibilite === 'classe' ? video.classe_nom || 'Ma classe' : 'Publique'}</span><h3>{video.titre}</h3>{video.description && <p>{video.description}</p>}{video.url_video && <video controls preload="none" src={video.url_video} />}</div></article>)}{!dashboard.videos.length && <Empty>Il n’y a pas encore de vidéo publiée pour votre compte.</Empty>}</div></section>
 
+  if (section === 'messenger') {
+    return <StudentMessenger student={student} account={dashboard.account} />
+  }
+
   return (
     <section className="content-section dashboard-section">
       <div className="dashboard-heading">
@@ -376,6 +383,187 @@ function renderSection(
           {timetable.slice(0, 4).map((item) => <div className="compact-row" key={item.id}><span>{item.jour_semaine} · {subjectName(item.matiere_id)}</span><strong>{item.heure_debut}</strong></div>)}
           {!timetable.length && <Empty>Aucun cours publié.</Empty>}
         </article>
+      </div>
+    </section>
+  )
+}
+
+function StudentMessenger({ student, account }: { student: Student; account: PortalDashboard['account'] }) {
+  const [contacts, setContacts] = useState<Array<{ id: string; nom: string; role: string; isOnline: boolean }>>([])
+  const [activeContact, setActiveContact] = useState<{ id: string; nom: string; role: string; isOnline: boolean } | null>(null)
+  const [messages, setMessages] = useState<Array<{ id: string; sender_id: string; contenu: string; created_at: string }>>([])
+  const [inputMsg, setInputMsg] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const myId = (account as any).id || student.id
+
+  useEffect(() => {
+    // 1. Déclarer sa présence
+    const heartbeat = async (online = true) => {
+      try {
+        await supabase.from('user_presences').upsert({
+          user_id: myId,
+          nom_complet: account.full_name || `${student.prenom} ${student.nom}`,
+          role: account.account_type === 'tuteur' ? 'Tuteur / Parent' : `Étudiant (${student.filiere || 'L1'})`,
+          en_ligne: online,
+          derniere_connexion: new Date().toISOString(),
+          statut_perso: online ? 'En ligne sur le portail étudiant' : 'Hors ligne'
+        })
+      } catch {}
+    }
+    heartbeat(true)
+    const iv = setInterval(() => heartbeat(true), 45000)
+    window.addEventListener('beforeunload', () => heartbeat(false))
+
+    // 2. Charger les contacts officiels (Direction, DAC, Secrétariat, Comptabilité, Profs)
+    const loadContacts = async () => {
+      const { data } = await supabase.from('user_presences').select('*').order('nom_complet', { ascending: true })
+      if (data) {
+        const now = Date.now()
+        setContacts(
+          data
+            .filter((p: any) => p.user_id !== myId)
+            .map((p: any) => ({
+              id: p.user_id,
+              nom: p.nom_complet,
+              role: p.role,
+              isOnline: !!(p.en_ligne && p.derniere_connexion && (now - new Date(p.derniere_connexion).getTime() < 3 * 60 * 1000))
+            }))
+        )
+      }
+    }
+    loadContacts()
+
+    return () => {
+      clearInterval(iv)
+      heartbeat(false)
+    }
+  }, [myId, account.full_name, account.account_type, student.prenom, student.nom, student.filiere])
+
+  const loadDiscussion = async (contact: typeof contacts[0]) => {
+    setActiveContact(contact)
+    setLoading(true)
+    try {
+      const { data } = await supabase
+        .from('messages')
+        .select('*')
+        .or(`and(sender_id.eq.${myId},destinataire_id.eq.${contact.id}),and(sender_id.eq.${contact.id},destinataire_id.eq.${myId})`)
+        .order('created_at', { ascending: true })
+        .limit(60)
+      setMessages(data || [])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!inputMsg.trim() || !activeContact) return
+    const text = inputMsg.trim()
+    setInputMsg('')
+    const newMsg = {
+      conversation_id: `conv_${myId}_${activeContact.id}`,
+      sender_id: myId,
+      sender_nom: account.full_name,
+      destinataire_id: activeContact.id,
+      type_message: 'texte',
+      contenu: text,
+      created_at: new Date().toISOString()
+    }
+    await supabase.from('messages').insert([newMsg])
+    setMessages((prev) => [...prev, { ...newMsg, id: `tmp_${Date.now()}` }])
+  }
+
+  return (
+    <section className="content-section">
+      <div className="section-heading">
+        <div>
+          <span className="eyebrow">COMMUNICATION DIRECTE</span>
+          <h2>Messenger ISGI</h2>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '16px', height: '520px', background: 'var(--panel-bg, #fff)', border: '1px solid var(--border-color, #e2e8f0)', borderRadius: '16px', overflow: 'hidden' }}>
+        {/* Liste des interlocuteurs */}
+        <div style={{ borderRight: '1px solid var(--border-color, #e2e8f0)', overflowY: 'auto', padding: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--muted)', padding: '6px 8px' }}>Annuaire ISGI</div>
+          {contacts.map((c) => (
+            <div
+              key={c.id}
+              onClick={() => loadDiscussion(c)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                background: activeContact?.id === c.id ? 'rgba(0, 74, 198, 0.08)' : 'transparent'
+              }}
+            >
+              <div style={{ position: 'relative', width: '32px', height: '32px', borderRadius: '50%', background: '#004ac6', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '12px', shrink: 0 } as any}>
+                {c.nom.charAt(0).toUpperCase()}
+                {c.isOnline && <span style={{ position: 'absolute', bottom: 0, right: 0, width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', border: '1.5px solid #fff' }} />}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: '12px', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.nom}</div>
+                <div style={{ fontSize: '10px', color: 'var(--muted)' }}>{c.isOnline ? '🟢 En ligne' : 'Hors ligne'} · {c.role}</div>
+              </div>
+            </div>
+          ))}
+          {!contacts.length && <div style={{ fontSize: '12px', color: 'var(--muted)', textAlign: 'center', padding: '20px' }}>Chargement des contacts...</div>}
+        </div>
+
+        {/* Zone de conversation */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {activeContact ? (
+            <>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-color, #e2e8f0)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: '#004ac6', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
+                  {activeContact.nom.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <strong style={{ fontSize: '13px' }}>{activeContact.nom}</strong>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)' }}>{activeContact.isOnline ? '🟢 En ligne' : 'Hors ligne'} · {activeContact.role}</div>
+                </div>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {loading && <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}>Chargement des messages...</div>}
+                {messages.map((m) => {
+                  const isMe = m.sender_id === myId
+                  return (
+                    <div key={m.id} style={{ alignSelf: isMe ? 'flex-end' : 'flex-start', maxWidth: '75%' }}>
+                      <div style={{ padding: '8px 12px', borderRadius: '12px', fontSize: '13px', background: isMe ? '#004ac6' : 'var(--bg-alt, #f1f5f9)', color: isMe ? '#fff' : 'inherit' }}>
+                        {m.contenu}
+                      </div>
+                      <span style={{ fontSize: '9px', color: 'var(--muted)', display: 'block', textAlign: isMe ? 'right' : 'left', marginTop: '2px' }}>
+                        {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  )
+                })}
+                {!loading && !messages.length && <div style={{ margin: 'auto', textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}>Aucun échange pour le moment. Envoyez votre message ci-dessous.</div>}
+              </div>
+
+              <form onSubmit={handleSend} style={{ padding: '12px', borderTop: '1px solid var(--border-color, #e2e8f0)', display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  placeholder="Écrivez votre message..."
+                  value={inputMsg}
+                  onChange={(e) => setInputMsg(e.target.value)}
+                  style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color, #e2e8f0)', fontSize: '13px' }}
+                />
+                <button type="submit" className="primary-button" style={{ padding: '8px 16px' }}>
+                  <Send size={15} /> Envoyer
+                </button>
+              </form>
+            </>
+          ) : (
+            <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+              Sélectionnez un interlocuteur de l’établissement à gauche pour démarrer la discussion.
+            </div>
+          )}
+        </div>
       </div>
     </section>
   )

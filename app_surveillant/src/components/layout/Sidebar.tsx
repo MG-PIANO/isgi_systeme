@@ -8,10 +8,11 @@ import {
   CalendarDays, 
   Settings,
   Flame,
-  ArrowRightLeft
+  ArrowRightLeft,
+  MessageSquare
 } from 'lucide-react';
 
-export type TabType = 'dashboard' | 'scanner' | 'registre' | 'badges' | 'salles' | 'edt' | 'parametres';
+export type TabType = 'dashboard' | 'scanner' | 'registre' | 'badges' | 'salles' | 'edt' | 'messenger' | 'parametres';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -55,6 +56,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, count
       id: 'edt' as TabType,
       label: 'Emplois du Temps',
       icon: CalendarDays,
+      badge: null
+    },
+    {
+      id: 'messenger' as TabType,
+      label: 'Messenger ISGI',
+      icon: MessageSquare,
       badge: null
     },
     {
