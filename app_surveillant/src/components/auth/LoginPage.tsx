@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Loader2, LogIn, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../db/supabaseClient';
+import { CampusLoginSelector } from './CampusLoginSelector';
 
 interface LoginPageProps {
   initialError?: string;
@@ -67,6 +68,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialError = '', onLogin
         </header>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
+          {/* Sélecteur de Campus ISGI */}
+          <CampusLoginSelector />
+
           <div className="mb-5">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-300">Accès sécurisé</p>
             <h2 className="mt-2 text-xl font-bold text-white">Connexion au poste de surveillance</h2>

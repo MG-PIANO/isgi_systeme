@@ -1,10 +1,28 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { PortalDashboard, Student, Grade, Attendance, Payment, TimetableItem, PortalVideo, AccountStatus } from './types'
+import { getActiveCampus, DEFAULT_CAMPUS } from './campusConfig'
 
-export const SUPABASE_URL = 'https://vbdhmgrysrerlmgumafx.supabase.co'
-export const SUPABASE_ANON_KEY = 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax'
+const clientCache = new Map<string, SupabaseClient>()
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+export function getSupabaseClient(): SupabaseClient {
+  const campus = getActiveCampus() || DEFAULT_CAMPUS
+  const key = `${campus.supabaseUrl}::${campus.supabaseAnonKey}`
+  if (!clientCache.has(key)) {
+    clientCache.set(key, createClient(campus.supabaseUrl, campus.supabaseAnonKey))
+  }
+  return clientCache.get(key)!
+}
+
+export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop) {
+    const client = getSupabaseClient()
+    const val = (client as any)[prop]
+    if (typeof val === 'function') {
+      return val.bind(client)
+    }
+    return val
+  }
+})
 
 const PORTAL_EMAIL_DOMAIN = 'accounts.isgi.cg'
 

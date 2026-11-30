@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { RegisterModal } from './RegisterModal';
 import { supabase } from '../../db/supabaseClient';
+import { CampusLoginSelector } from './CampusLoginSelector';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -146,6 +147,9 @@ export function LoginPage() {
 
         {/* Corps du formulaire */}
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
+          {/* Sélecteur de Campus ISGI */}
+          <CampusLoginSelector />
+
           {error && (
             <div className="p-3.5 bg-error-container text-on-error-container rounded-2xl flex items-start gap-3 text-xs sm:text-sm font-medium border border-error/20 animate-in fade-in slide-in-from-top-2">
               <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-error" />

@@ -5,7 +5,7 @@
 -- requise pour un nouveau campus ou site ISGI.
 --
 -- INSTRUCTIONS DE DÉPLOIEMENT :
--- 1. Rendez-vous sur https://supabase.com et créez un nouveau projet (ex: isgi-campus-douala)
+-- 1. Rendez-vous sur https://supabase.com et créez un nouveau projet (ex: isgi-campus-pnr)
 -- 2. Allez dans "SQL Editor" dans le menu latéral gauche
 -- 3. Cliquez sur "New query" (+), collez l'intégralité de ce fichier et cliquez sur "RUN" (▶)
 -- 4. Une fois exécuté avec succès :

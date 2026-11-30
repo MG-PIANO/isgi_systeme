@@ -7,16 +7,16 @@ const STORAGE_KEY_ACTIVE_SITE = 'isgi_dg_active_site_id';
 
 // Site par défaut configuré avec le Supabase initial
 export const DEFAULT_SITE: SiteConfig = {
-  id: 'site_principal_bastos',
-  nom: 'Campus Principal - Bastos (Yaoundé)',
-  code: 'ISGI-YDE-01',
-  ville: 'Yaoundé',
+  id: 'site_principal_bzv',
+  nom: 'ISGI Brazzaville Poto-Poto',
+  code: 'ISGI-BZV-01',
+  ville: 'Brazzaville',
   supabaseUrl: 'https://vbdhmgrysrerlmgumafx.supabase.co',
   supabaseAnonKey: 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax',
   isDefault: true,
   actif: true,
   dateCreation: '2026-01-01T00:00:00.000Z',
-  description: 'Site principal et siège historique de l\'ISGI.'
+  description: 'Campus principal et siège historique de l\'ISGI à Brazzaville (Poto-Poto).'
 };
 
 // Cache en mémoire des instances de clients Supabase

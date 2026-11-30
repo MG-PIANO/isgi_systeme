@@ -343,7 +343,7 @@ export function SitesManagementPage() {
                   <input
                     type="text"
                     required
-                    placeholder="Ex: Campus Douala - Akwa"
+                    placeholder="Ex: ISGI Pointe-Noire Centre"
                     value={formData.nom}
                     onChange={(e) => setFormData({ ...formData, nom: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant bg-surface-container text-xs text-on-surface focus:outline-hidden focus:border-primary"
@@ -370,7 +370,7 @@ export function SitesManagementPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Douala, Cameroun"
+                  placeholder="Ex: Pointe-Noire, Congo"
                   value={formData.ville}
                   onChange={(e) => setFormData({ ...formData, ville: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant bg-surface-container text-xs text-on-surface focus:outline-hidden focus:border-primary"

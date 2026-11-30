@@ -1,8 +1,24 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getActiveCampus, DEFAULT_CAMPUS } from './campusConfig';
 
-const supabaseUrl = 'https://vbdhmgrysrerlmgumafx.supabase.co';
-const supabaseAnonKey = 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax';
+const clientCache = new Map<string, SupabaseClient>();
 
-// We use the anon key for the frontend.
-// The secret key should NEVER be exposed in the frontend code.
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export function getSupabaseClient(): SupabaseClient {
+  const campus = getActiveCampus() || DEFAULT_CAMPUS;
+  const key = `${campus.supabaseUrl}::${campus.supabaseAnonKey}`;
+  if (!clientCache.has(key)) {
+    clientCache.set(key, createClient(campus.supabaseUrl, campus.supabaseAnonKey));
+  }
+  return clientCache.get(key)!;
+}
+
+export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop) {
+    const client = getSupabaseClient();
+    const val = (client as any)[prop];
+    if (typeof val === 'function') {
+      return val.bind(client);
+    }
+    return val;
+  }
+});

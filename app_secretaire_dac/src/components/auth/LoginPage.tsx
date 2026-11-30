@@ -3,6 +3,7 @@ import { LogIn, Loader2, AlertCircle, UserPlus } from 'lucide-react';
 import { supabase } from '../../db/supabaseClient';
 import { logAction, syncFromSupabase } from '../../db/db';
 import { RegisterModal } from './RegisterModal';
+import { CampusLoginSelector } from './CampusLoginSelector';
 
 interface LoginPageProps {
   onLoginSuccess: (user: any) => void;
@@ -71,6 +72,9 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6">
+          {/* Sélecteur de Campus ISGI */}
+          <CampusLoginSelector />
+
           {error && (
             <div className="mb-4 p-3 bg-error-container text-on-error-container rounded-xl flex items-center gap-2 text-xs">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />

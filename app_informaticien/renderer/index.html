@@ -1009,6 +1009,14 @@
 
         <div id="loginStatus" class="auth-message hidden" role="alert" aria-live="polite"></div>
 
+        <label class="auth-label" for="auth-campus">
+          Campus ISGI
+          <select id="auth-campus" class="form-control" onchange="handleAuthCampusChange(event)" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-input, #1e293b);color:var(--text, #fff);font-weight:600;margin-top:4px;margin-bottom:8px;font-size:13px;">
+            <option value="site_principal_bzv">📍 ISGI Brazzaville Poto-Poto (Principal)</option>
+            <option value="CUSTOM">➕ Connecter un autre campus...</option>
+          </select>
+        </label>
+
         <label class="auth-label" for="auth-email">
           Adresse e-mail
           <input id="auth-email" type="email" autocomplete="username" placeholder="informaticien@isgi.cg" required />

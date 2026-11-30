@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { portalRequest, supabase } from './supabase'
+import { getActiveCampus, setActiveCampus, getKnownCampuses, type CampusConfig } from './campusConfig'
 import type { AccountStatus, Attendance, Grade, Payment, PortalDashboard, Student, TimetableItem } from './types'
 
 type Screen = 'login' | 'register' | 'pending' | 'activation' | 'dashboard'
@@ -35,6 +36,7 @@ function errorText(error: unknown): string {
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('login')
+  const [activeCampus, setActiveCampusState] = useState<CampusConfig>(() => getActiveCampus())
   const [section, setSection] = useState<Section>('overview')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -212,6 +214,37 @@ export function App() {
 
             {screen === 'login' && (
               <form className="form" onSubmit={handleLogin}>
+                <label>Campus ISGI
+                  <select 
+                    value={activeCampus.id} 
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'CUSTOM') {
+                        const nom = prompt('Nom du campus (ex: ISGI Pointe-Noire) :');
+                        if (!nom) return;
+                        const code = prompt('Code du campus (ex: ISGI-PNR) :') || 'ISGI-ANNEXE';
+                        const url = prompt('URL Supabase (https://xxxx.supabase.co) :');
+                        if (!url) return;
+                        const key = prompt('Clé Supabase Anon :');
+                        if (!key) return;
+                        const newCamp = { id: `campus_${Date.now()}`, nom, code, ville: 'Congo', supabaseUrl: url.trim(), supabaseAnonKey: key.trim() };
+                        setActiveCampus(newCamp);
+                        setActiveCampusState(newCamp);
+                        return;
+                      }
+                      const found = getKnownCampuses().find(c => c.id === val);
+                      if (found) {
+                        setActiveCampus(found);
+                        setActiveCampusState(found);
+                      }
+                    }}
+                  >
+                    {getKnownCampuses().map(c => (
+                      <option key={c.id} value={c.id}>📍 {c.nom} ({c.code})</option>
+                    ))}
+                    <option value="CUSTOM">➕ Connecter un autre campus...</option>
+                  </select>
+                </label>
                 <label>Nom d’utilisateur<input autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={30} /></label>
                 <label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
                 <button className="primary-button" disabled={busy}>{busy ? 'Connexion…' : <><LogIn size={17} /> Se connecter</>}</button>

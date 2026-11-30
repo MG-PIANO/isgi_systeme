@@ -1,8 +1,8 @@
 export interface SiteConfig {
-  id: string;               // Identifiant unique (ex: 'site_principal', 'site_douala')
-  nom: string;              // Nom complet (ex: 'Campus Principal - Bastos')
-  code: string;             // Code court (ex: 'ISGI-YDE-01')
-  ville?: string;           // Ville (ex: 'Yaoundé')
+  id: string;               // Identifiant unique (ex: 'site_principal_bzv', 'site_pointe_noire')
+  nom: string;              // Nom complet (ex: 'ISGI Brazzaville Poto-Poto')
+  code: string;             // Code court (ex: 'ISGI-BZV-01')
+  ville?: string;           // Ville (ex: 'Brazzaville')
   supabaseUrl: string;      // URL Supabase du site (https://xxxx.supabase.co)
   supabaseAnonKey: string;  // Clé d'accès Anon
   isDefault?: boolean;     // Site par défaut

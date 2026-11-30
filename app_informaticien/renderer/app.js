@@ -27,9 +27,25 @@ const badgePhotoFrame = { x: 322, y: 400, width: 426, height: 452 };
 let badgePhotoTransform = { zoom: 1, offsetX: 0, offsetY: 0 };
 let selectedBadgeElement = 'nom';
 let badgeDragState = null;
+const initialActiveCampus = (() => {
+  try {
+    const s = localStorage.getItem('isgi_active_campus_config');
+    if (s) {
+      const p = JSON.parse(s);
+      if (p.supabaseUrl && (p.supabaseAnonKey || p.supabaseKey)) {
+        return { supabaseUrl: p.supabaseUrl, supabaseKey: p.supabaseAnonKey || p.supabaseKey };
+      }
+    }
+  } catch (e) {}
+  return {
+    supabaseUrl: 'https://vbdhmgrysrerlmgumafx.supabase.co',
+    supabaseKey: 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax'
+  };
+})();
+
 const sharedSupabaseConfig = {
-  supabaseUrl: 'https://vbdhmgrysrerlmgumafx.supabase.co',
-  supabaseKey: 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax'
+  supabaseUrl: initialActiveCampus.supabaseUrl,
+  supabaseKey: initialActiveCampus.supabaseKey
 };
 let appConfig = {
   ...JSON.parse(localStorage.getItem('isgi_config') || '{}'),
@@ -2800,10 +2816,118 @@ function showAuthenticatedUser(profile, email, accessToken, refreshToken, expire
   document.getElementById('authScreen').classList.add('hidden');
 }
 
+const defaultCampusInformaticien = {
+  id: 'site_principal_bzv',
+  nom: 'ISGI Brazzaville Poto-Poto',
+  code: 'ISGI-BZV',
+  supabaseUrl: 'https://vbdhmgrysrerlmgumafx.supabase.co',
+  supabaseKey: 'sb_publishable_sqJUSK-p5mF2Acy_bhxhAQ_nt_t6Fax'
+};
+
+function getActiveCampusInformaticien() {
+  try {
+    const saved = localStorage.getItem('isgi_active_campus_config');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.supabaseUrl && (parsed.supabaseAnonKey || parsed.supabaseKey)) {
+        return {
+          id: parsed.id,
+          nom: parsed.nom,
+          code: parsed.code,
+          supabaseUrl: parsed.supabaseUrl,
+          supabaseKey: parsed.supabaseAnonKey || parsed.supabaseKey
+        };
+      }
+    }
+  } catch (e) {}
+  return defaultCampusInformaticien;
+}
+
+function initAuthCampusSelector() {
+  const select = document.getElementById('auth-campus');
+  if (!select) return;
+  const active = getActiveCampusInformaticien();
+  appConfig.supabaseUrl = active.supabaseUrl;
+  appConfig.supabaseKey = active.supabaseKey;
+
+  const known = JSON.parse(localStorage.getItem('isgi_known_campuses_list') || '[]');
+  select.innerHTML = '';
+  const campuses = [defaultCampusInformaticien];
+  known.forEach(k => {
+    if (k.id !== defaultCampusInformaticien.id && k.supabaseUrl) {
+      campuses.push({
+        id: k.id,
+        nom: k.nom,
+        code: k.code,
+        supabaseUrl: k.supabaseUrl,
+        supabaseKey: k.supabaseAnonKey || k.supabaseKey
+      });
+    }
+  });
+
+  campuses.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = `📍 ${c.nom} (${c.code})`;
+    if (c.id === active.id) opt.selected = true;
+    select.appendChild(opt);
+  });
+
+  const customOpt = document.createElement('option');
+  customOpt.value = 'CUSTOM';
+  customOpt.textContent = '➕ Connecter un autre campus...';
+  select.appendChild(customOpt);
+}
+
+function handleAuthCampusChange(event) {
+  const val = event.target.value;
+  if (val === 'CUSTOM') {
+    const nom = prompt('Nom du campus (ex: ISGI Pointe-Noire) :');
+    if (!nom) { initAuthCampusSelector(); return; }
+    const code = prompt('Code du campus (ex: ISGI-PNR) :') || 'ISGI-ANNEXE';
+    const url = prompt('URL Supabase (https://xxxx.supabase.co) :');
+    if (!url) { initAuthCampusSelector(); return; }
+    const key = prompt('Clé Supabase Anon :');
+    if (!key) { initAuthCampusSelector(); return; }
+
+    const newCamp = {
+      id: `campus_${Date.now()}`,
+      nom,
+      code,
+      supabaseUrl: url.trim(),
+      supabaseAnonKey: key.trim(),
+      supabaseKey: key.trim()
+    };
+    localStorage.setItem('isgi_active_campus_config', JSON.stringify(newCamp));
+    const known = JSON.parse(localStorage.getItem('isgi_known_campuses_list') || '[]');
+    known.push(newCamp);
+    localStorage.setItem('isgi_known_campuses_list', JSON.stringify(known));
+    initAuthCampusSelector();
+    return;
+  }
+
+  const known = JSON.parse(localStorage.getItem('isgi_known_campuses_list') || '[]');
+  const all = [defaultCampusInformaticien, ...known];
+  const found = all.find(c => c.id === val);
+  if (found) {
+    const campToSave = {
+      id: found.id,
+      nom: found.nom,
+      code: found.code,
+      supabaseUrl: found.supabaseUrl,
+      supabaseAnonKey: found.supabaseAnonKey || found.supabaseKey
+    };
+    localStorage.setItem('isgi_active_campus_config', JSON.stringify(campToSave));
+    appConfig.supabaseUrl = found.supabaseUrl;
+    appConfig.supabaseKey = found.supabaseAnonKey || found.supabaseKey;
+  }
+}
+
 function showLoginScreen(message = '') {
   document.getElementById('signedInUser').classList.add('hidden');
   document.getElementById('signOutButton').classList.add('hidden');
   document.getElementById('authScreen').classList.remove('hidden');
+  initAuthCampusSelector();
   if (message) setLoginStatus(message);
 }
 

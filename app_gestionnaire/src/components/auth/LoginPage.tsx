@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { LogIn, Loader2, AlertCircle, UserPlus } from 'lucide-react';
 import { RegisterModal } from './RegisterModal';
+import { CampusLoginSelector } from './CampusLoginSelector';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -119,6 +120,9 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6">
+          {/* Sélecteur de Campus ISGI */}
+          <CampusLoginSelector />
+
           {error && (
             <div className="mb-4 p-3 bg-error-container text-on-error-container rounded-lg flex items-center gap-2 text-sm">
               <AlertCircle className="w-5 h-5 flex-shrink-0" />
