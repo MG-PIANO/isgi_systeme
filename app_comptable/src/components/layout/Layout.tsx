@@ -19,13 +19,16 @@ import {
   MessageSquare,
   Clock,
   CalendarDays,
-  TrendingUp
+  TrendingUp,
+  Globe
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { cn } from '../../lib/utils';
 import { NotificationDropdown } from './NotificationDropdown';
+import { getActiveCampus } from '../../db/campusConfig';
+import { getComptableRoleLabel } from '../../services/comptableRoleService';
 
 export function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -35,7 +38,9 @@ export function Layout() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logout, isPrincipal, comptableLevel } = useAuth();
+  const activeCampus = getActiveCampus();
+  const roleLabel = getComptableRoleLabel(comptableLevel);
 
   // Compteur dynamique de notifications ou messages non lus
   const unreadCount = useLiveQuery(async () => {
@@ -60,11 +65,13 @@ export function Layout() {
 
   const navigation = [
     { name: 'Tableau de bord', href: '/', icon: LayoutDashboard },
+    ...(isPrincipal ? [{ name: 'Autres Sites (Supervision)', href: '/multi-sites', icon: Globe }] : []),
     { name: 'Messenger', href: '/messenger', icon: MessageSquare, badge: unreadCount },
     { name: 'Emploi du temps', href: '/emploi-du-temps', icon: Clock },
     { name: 'Calendrier académique', href: '/calendrier', icon: CalendarDays },
     { name: 'Inscriptions', href: '/inscriptions', icon: Users },
     { name: 'Paiements', href: '/paiements', icon: CreditCard },
+    { name: 'Bilan Paiements (10 mois)', href: '/bilan-paiements', icon: CalendarDays },
     { name: 'Dépenses', href: '/depenses', icon: Wallet },
     { name: 'Gestion du Personnel', href: '/personnel', icon: Users },
     { name: 'Paie Personnel', href: '/paie', icon: Briefcase },
@@ -97,7 +104,18 @@ export function Layout() {
             <div className="w-10 h-10 rounded-xl bg-surface-container-lowest flex items-center justify-center overflow-hidden">
               <img src="./logo.jpg" alt="ISGI Logo" className="w-full h-full object-contain" />
             </div>
-            <div className="font-bold text-xl tracking-tight text-on-surface">ISGI System</div>
+            <div>
+              <div className="font-bold text-lg tracking-tight text-on-surface leading-tight">ISGI Comptabilité</div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className={cn(
+                  "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
+                  isPrincipal ? "bg-primary/15 text-primary" : "bg-surface-container-highest text-on-surface-variant"
+                )}>
+                  {roleLabel}
+                </span>
+                <span className="text-[10px] font-mono text-on-surface-variant">{activeCampus.code}</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -139,11 +157,12 @@ export function Layout() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-on-surface truncate">{user?.name || 'Comptabilité'}</p>
-              <p className="text-xs text-on-surface-variant truncate">{user?.email}</p>
+              <p className="text-xs text-primary font-semibold truncate">{roleLabel}</p>
+              <p className="text-[11px] text-on-surface-variant truncate">{user?.email}</p>
             </div>
           </div>
           <button 
-            onClick={logout}
+            onClick={() => logout('manual')}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-error hover:bg-error-container hover:text-on-error-container transition-colors cursor-pointer"
           >
             <LogOut className="w-5 h-5" />
@@ -164,7 +183,7 @@ export function Layout() {
               <Menu className="w-6 h-6" />
             </button>
             <h1 className="text-xl lg:text-2xl font-semibold text-on-surface">
-              {navigation.find(n => n.href === location.pathname)?.name || 'ISGI'}
+              {navigation.find(n => n.href === location.pathname)?.name || 'ISGI Comptabilité'}
             </h1>
           </div>
 
@@ -192,7 +211,7 @@ export function Layout() {
               </div>
               <div className="hidden lg:block text-sm">
                 <div className="font-semibold text-on-surface">{user?.name || 'Comptabilité'}</div>
-                <div className="text-on-surface-variant text-xs">{user?.location || 'Brazzaville'}</div>
+                <div className="text-on-surface-variant text-xs">{roleLabel} • {activeCampus.nom}</div>
               </div>
             </div>
           </div>

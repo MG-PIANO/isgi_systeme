@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Users, TrendingUp, AlertCircle, RefreshCw } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Users, TrendingUp, AlertCircle, RefreshCw, CheckCircle2, WifiOff } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { db } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -7,6 +7,8 @@ import { syncData } from '../../db/sync';
 
 export default function DashboardPage() {
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'online' | 'offline' | 'syncing'>('syncing');
+  const [syncFeedback, setSyncFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const etudiants = useLiveQuery(() => db.etudiants.toArray(), []) || [];
   const totalEtudiants = etudiants.length;
@@ -66,12 +68,27 @@ export default function DashboardPage() {
 
   const handleSync = async () => {
     setIsSyncing(true);
+    setSyncStatus('syncing');
     try {
-      await syncData();
+      const res = await syncData();
+      if (res.ok) {
+        setSyncStatus('online');
+        setSyncFeedback({ ok: true, text: `Synchronisé (${res.etudiantsCount ?? 0} étudiants)` });
+      } else {
+        setSyncStatus('offline');
+        setSyncFeedback({ ok: false, text: `Hors-ligne : ${res.error || 'vérifiez la connexion'}` });
+      }
+    } catch {
+      setSyncStatus('offline');
+      setSyncFeedback({ ok: false, text: 'Hors-ligne : impossible de joindre le serveur' });
     } finally {
       setIsSyncing(false);
     }
   };
+
+  useEffect(() => {
+    handleSync();
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -81,14 +98,21 @@ export default function DashboardPage() {
           <h2 className="text-2xl font-bold text-on-surface">Tableau de Bord</h2>
           <p className="text-on-surface-variant text-sm mt-1">Aperçu général de la scolarité</p>
         </div>
-        <button 
-          onClick={handleSync}
-          disabled={isSyncing}
-          className="flex items-center gap-2 bg-primary text-on-primary px-4 py-2 rounded-full font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-          {isSyncing ? 'Synchronisation...' : `Synchroniser (${totalPendingSync})`}
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button 
+            onClick={handleSync}
+            disabled={isSyncing}
+            className="flex items-center gap-2 bg-primary text-on-primary px-4 py-2 rounded-full font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+            {isSyncing ? 'Synchronisation...' : `Synchroniser (${totalPendingSync})`}
+          </button>
+          {syncFeedback && (
+            <span className={`text-xs font-medium ${syncFeedback.ok ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {syncFeedback.text}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -125,11 +149,33 @@ export default function DashboardPage() {
 
         <div className="bg-surface-container p-6 rounded-2xl border border-outline-variant shadow-sm flex flex-col gap-4">
           <div className="flex justify-between items-start">
-            <div className="w-12 h-12 bg-error-container text-on-error-container rounded-xl flex items-center justify-center">
-              <AlertCircle className="w-6 h-6" />
+            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+              syncStatus === 'offline'
+                ? 'bg-error-container text-on-error-container'
+                : totalPendingSync > 0
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'bg-emerald-100 text-emerald-700'
+            }`}>
+              {syncStatus === 'offline' ? (
+                <WifiOff className="w-6 h-6" />
+              ) : totalPendingSync > 0 ? (
+                <AlertCircle className="w-6 h-6" />
+              ) : (
+                <CheckCircle2 className="w-6 h-6" />
+              )}
             </div>
-            <span className="text-xs font-semibold bg-tertiary-container text-on-tertiary-container px-2 py-1 rounded-md">
-              Hors-ligne
+            <span className={`text-xs font-semibold px-2 py-1 rounded-md ${
+              syncStatus === 'offline'
+                ? 'bg-error-container text-on-error-container'
+                : totalPendingSync > 0
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-emerald-100 text-emerald-800'
+            }`}>
+              {syncStatus === 'offline'
+                ? 'Hors-ligne'
+                : totalPendingSync > 0
+                  ? 'En attente'
+                  : 'En ligne · Synchronisé'}
             </span>
           </div>
           <div>

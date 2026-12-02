@@ -4,42 +4,42 @@ import { db } from '../../db/db';
 import { Search, Filter, Eye, X, Download } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
-const NIVEAUX = ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"];
-const OPTIONS = [
-  "Gestion et Administration",
-  "Droit privé et international",
-  "Informatique et Technologies",
-  "Ingénierie et Sciences Appliquées",
-  "Design et Multimédia"
-];
-const FILIERES_PAR_OPTION: Record<string, string[]> = {
+// Listes IDENTIQUES au formulaire d'inscription (InscriptionsPage)
+const OPTION_FILIERES: Record<string, string[]> = {
   "Gestion et Administration": [
     "Comptabilité et gestion d'entreprise", "Audit et contrôle de gestion", "Commerce international",
     "Gestion en affaires mondiales", "Marketing et communication d'entreprise", "Gestion des finances",
-    "Banque et microfinance", "Assurance", "Gestion des projets", "Logistique et Transport",
-    "Douane et transit", "Gestion des ressources humaines", "Assistant de direction",
-    "Hôtellerie et tourisme", "Gestion et administration de l'éducation", "Sciences politiques"
+    "GRH et administration des entreprises", "Entrepreneuriat et leadership international",
+    "Droit international des affaires", "Logistique et transport", "Administration publique-privée", "Banque et Assurance"
   ],
   "Droit privé et international": [
     "Droit public", "Droit civil", "Droit commercial et immobilier", "Droit des affaires", "Droit international (commerce international)"
   ],
-  "Informatique et Technologies": [
-    "Génie logiciel et système d'information", "Réseau informatique et télécommunication",
-    "Cybersécurité et piratage éthique", "Informatique industrielle", "Intelligence artificielle et Data Science",
-    "Maintenance informatique", "Développement d'application mobile et web", "Bureautique", "Robotique"
+  "Technologie": [
+    "Réseaux Informatiques", "Télécommunications et fibre optique", "Maintenance informatique",
+    "Animation 2D, 3D et motion design", "Génie informatique", "Génie logiciel",
+    "Robotique et Intelligence Artificielle", "Développement web et mobile", "Programmation",
+    "Infographie design graphique", "Audio visuel", "Sécurité Informatique", "Administration des Bases de Données"
   ],
-  "Ingénierie et Sciences Appliquées": [
-    "Bâtiment et travaux publics (BTP)", "Électromécanique", "Électricité industrielle",
-    "Génie électrique", "Technologie de l'Automobile et ingénierie Mécanique",
-    "Menuiserie et ébénisterie", "Froid et climatisation", "Énergies renouvelables", "Génie civil",
-    "Qualité hygiène sécurité et environnement (QHSE)", "Génie pétrolier et gazier", "Forage et exploitation",
-    "Mines et métallurgie", "Environnement et développement durable"
-  ],
-  "Design et Multimédia": [
-    "Infographie et web design", "Photographie", "Montage vidéo", "Journalisme et communication",
-    "Art et design graphique"
+  "Industrie": [
+    "Génie électrique et électronique", "Génie mécanique", "Génie civil & Architecture",
+    "Maintenance du pétrole et du gaz", "Entretien et réparation des véhicules légers",
+    "Entretien et réparation des véhicules Lourds", "Traitement du pétrole et du gaz",
+    "Instrumentation pétrolière et gazière", "Opérateur topographe", "QHSE", "Froid et climatisation",
+    "Energie nouvelle et renouvelable", "Maintenance et soudure industrielle", "Plomberie industrielle et Sanitaire"
   ]
 };
+
+export const CYCLES = ["Licence", "Master", "Cycle 1", "Cycle 2"];
+const NIVEAUX: Record<string, string[]> = {
+  "Licence": ["Licence 1", "Licence 2", "Licence 3"],
+  "Master": ["Master 1", "Master 2"],
+  "Cycle 1": ["Cycle 1 (Année 1)", "Cycle 1 (Année 2)", "Cycle 1 (Année 3)"],
+  "Cycle 2": ["Cycle 2 (Année 1)", "Cycle 2 (Année 2)"]
+};
+
+const NIVEAUX_LIST = Object.values(NIVEAUX).flat();
+const norm = (s?: string | null) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 const DOCUMENT_FIELDS = [
   { id: 'docs_dossier_candidature', label: 'Dossier de candidature' },
@@ -74,6 +74,13 @@ export const SuiviEtudiantsPage = () => {
   
   const [viewingEtudiant, setViewingEtudiant] = useState<any>(null);
 
+  // Listes de filtres = EXACTEMENT celles du formulaire d'inscription (aucune valeur ajoutée depuis la base)
+  const niveauxDispo = NIVEAUX_LIST;
+  const optionsDispo = Object.keys(OPTION_FILIERES);
+  const filieresDispo = optionFilter
+    ? (OPTION_FILIERES[optionFilter] || [])
+    : Object.values(OPTION_FILIERES).flat();
+
   const toggleDocumentFilter = (docId: string) => {
     setDocumentFilters(prev => ({
       ...prev,
@@ -86,17 +93,19 @@ export const SuiviEtudiantsPage = () => {
       .filter(etudiant => {
         // Search filter
         const matchSearch = !searchTerm || 
-          etudiant.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          etudiant.prenom.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          etudiant.matricule.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (etudiant.filiere && etudiant.filiere.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (etudiant.rentree && etudiant.rentree.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (etudiant.type_etudiant && etudiant.type_etudiant.toLowerCase().includes(searchTerm.toLowerCase()));
+          norm(etudiant.nom).includes(norm(searchTerm)) ||
+          norm(etudiant.option).includes(norm(searchTerm)) ||
+          norm(etudiant.niveau).includes(norm(searchTerm)) ||
+          norm(etudiant.prenom).includes(norm(searchTerm)) ||
+          norm(etudiant.matricule).includes(norm(searchTerm)) ||
+          norm(etudiant.filiere).includes(norm(searchTerm)) ||
+          norm(etudiant.rentree).includes(norm(searchTerm)) ||
+          norm(etudiant.type_etudiant).includes(norm(searchTerm));
 
         // Basic filters
-        const matchNiveau = !niveauFilter || etudiant.niveau === niveauFilter;
-        const matchFiliere = !filiereFilter || etudiant.filiere === filiereFilter;
-        const matchOption = !optionFilter || etudiant.option === optionFilter;
+        const matchNiveau = !niveauFilter || norm(etudiant.niveau) === norm(niveauFilter);
+        const matchFiliere = !filiereFilter || norm(etudiant.filiere) === norm(filiereFilter);
+        const matchOption = !optionFilter || norm(etudiant.option) === norm(optionFilter);
         const matchRentree = !rentreeFilter || (etudiant.rentree && etudiant.rentree.toUpperCase() === rentreeFilter.toUpperCase());
         const matchTypeEtudiant = !typeEtudiantFilter || (etudiant.type_etudiant && etudiant.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
         const matchVague = !vagueFilter || (
@@ -127,7 +136,7 @@ export const SuiviEtudiantsPage = () => {
 
         return matchSearch && matchNiveau && matchFiliere && matchOption && matchRentree && matchTypeEtudiant && matchVague && matchDocs;
       })
-      .sort((a, b) => a.matricule.localeCompare(b.matricule));
+      .sort((a, b) => (a.matricule || '').localeCompare(b.matricule || ''));
   }, [etudiants, searchTerm, niveauFilter, filiereFilter, optionFilter, rentreeFilter, typeEtudiantFilter, vagueFilter, documentFilters]);
 
   const handleExport = () => {
@@ -199,7 +208,7 @@ export const SuiviEtudiantsPage = () => {
                 className="w-full p-2 rounded-xl border border-outline-variant bg-transparent focus:ring-2 focus:ring-primary focus:border-primary outline-none"
               >
                 <option value="">Tous les niveaux</option>
-                {NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
+                {niveauxDispo.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
 
@@ -215,12 +224,12 @@ export const SuiviEtudiantsPage = () => {
                 className="w-full p-2 rounded-xl border border-outline-variant bg-transparent focus:ring-2 focus:ring-primary focus:border-primary outline-none"
               >
                 <option value="">Toutes les options</option>
-                {OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                {optionsDispo.map(o => <option key={o} value={o}>{o}</option>)}
               </select>
             </div>
 
             {/* Filiere */}
-            {optionFilter && (
+            {(
               <div>
                 <label className="block text-sm font-medium text-on-surface mb-1">Filière</label>
                 <select
@@ -229,7 +238,7 @@ export const SuiviEtudiantsPage = () => {
                   className="w-full p-2 rounded-xl border border-outline-variant bg-transparent focus:ring-2 focus:ring-primary focus:border-primary outline-none"
                 >
                   <option value="">Toutes les filières</option>
-                  {FILIERES_PAR_OPTION[optionFilter]?.map(f => <option key={f} value={f}>{f}</option>)}
+                  {filieresDispo.map(f => <option key={f} value={f}>{f}</option>)}
                 </select>
               </div>
             )}

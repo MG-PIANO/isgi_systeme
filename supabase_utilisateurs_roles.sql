@@ -35,6 +35,8 @@ CHECK (role IN (
     'admin',              -- alias rétro-compatible
     'dac',
     'comptable',
+    'comptable_principal',
+    'comptable_secondaire',
     'secretariat',
     'secretaire_dac',
     'secretaire du dac',  -- alias rétro-compatible

@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getFinancialStatus } from '../../utils/pricing';
 import { exportToPDF } from '../../utils/pdfExport';
+import { useSettings } from '../../hooks/useSettings';
 
 type TabType = 'SOLDES' | 'AVANCES' | 'DETTES';
 
@@ -13,6 +14,7 @@ export default function SuiviMensuelPage() {
 
   const etudiants = useLiveQuery(() => db.etudiants.toArray()) || [];
   const paiements = useLiveQuery(() => db.paiements.toArray()) || [];
+  const { settings } = useSettings();
 
   // Categorize students
   const { soldes, avances, dettes } = useMemo(() => {
@@ -41,7 +43,7 @@ export default function SuiviMensuelPage() {
     });
 
     return { soldes: listSoldes, avances: listAvances, dettes: listDettes };
-  }, [etudiants, paiements]);
+  }, [etudiants, paiements, settings]);
 
   // Determine which list to show and apply search filter
   const currentList = useMemo(() => {

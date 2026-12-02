@@ -70,7 +70,6 @@ export function getDossierStats(etudiant: Etudiant) {
   return { count, total, isComplete, percentage, docs };
 }
 
-const NIVEAUX = ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"];
 const CYCLES = ["Licence", "Master", "Cycle 1", "Cycle 2"];
 const NIVEAUX_PAR_CYCLE: Record<string, string[]> = {
   "Licence": ["Licence 1", "Licence 2", "Licence 3"],
@@ -78,6 +77,8 @@ const NIVEAUX_PAR_CYCLE: Record<string, string[]> = {
   "Cycle 1": ["Cycle 1 (Année 1)", "Cycle 1 (Année 2)", "Cycle 1 (Année 3)"],
   "Cycle 2": ["Cycle 2 (Année 1)", "Cycle 2 (Année 2)"]
 };
+const NIVEAUX = Object.values(NIVEAUX_PAR_CYCLE).flat();
+const norm = (s?: string | null) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const OPTION_FILIERES: Record<string, string[]> = {
   "Gestion et Administration": [
     "Comptabilité et gestion d'entreprise", "Audit et contrôle de gestion", "Commerce international",
@@ -150,10 +151,12 @@ export const EtudiantsPage: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const filieresList = useMemo(() => {
-    const list = etudiants.map(e => e.filiere).filter(Boolean);
-    return Array.from(new Set(list));
-  }, [etudiants]);
+  // Listes de filtres = EXACTEMENT celles du formulaire d'inscription (aucune valeur ajoutée depuis la base)
+  const niveauxList = NIVEAUX;
+  const optionsList = OPTIONS;
+  const filieresList = optionFilter
+    ? (OPTION_FILIERES[optionFilter] || [])
+    : Object.values(OPTION_FILIERES).flat();
 
   // Statistiques globales des documents et dossiers
   const docCounts = useMemo(() => {
@@ -195,26 +198,27 @@ export const EtudiantsPage: React.FC = () => {
   const filteredEtudiants = useMemo(() =>
     etudiants
       .filter(etudiant => {
-        const q = searchTerm.toLowerCase().trim();
+        const q = norm(searchTerm);
         const matchSearch = !q ||
-          etudiant.matricule.toLowerCase().includes(q) ||
-          etudiant.nom.toLowerCase().includes(q) ||
-          etudiant.prenom.toLowerCase().includes(q) ||
-          (etudiant.filiere && etudiant.filiere.toLowerCase().includes(q)) ||
-          (etudiant.option && etudiant.option.toLowerCase().includes(q)) ||
-          (etudiant.rentree && etudiant.rentree.toLowerCase().includes(q)) ||
-          (etudiant.type_etudiant && etudiant.type_etudiant.toLowerCase().includes(q)) ||
-          (etudiant.telephone && etudiant.telephone.toLowerCase().includes(q)) ||
-          (etudiant.email && etudiant.email.toLowerCase().includes(q));
+          norm(etudiant.matricule).includes(q) ||
+          norm(etudiant.nom).includes(q) ||
+          norm(etudiant.prenom).includes(q) ||
+          norm(etudiant.filiere).includes(q) ||
+          norm(etudiant.option).includes(q) ||
+          norm(etudiant.niveau).includes(q) ||
+          norm(etudiant.rentree).includes(q) ||
+          norm(etudiant.type_etudiant).includes(q) ||
+          norm(etudiant.telephone).includes(q) ||
+          norm(etudiant.email).includes(q);
 
         const matchVague = !vagueFilter || (
           vagueFilter === 'Soir'
             ? etudiant.vague?.toLowerCase().includes('soir')
             : (!etudiant.vague || etudiant.vague.toLowerCase().includes('jour'))
         );
-        const matchNiveau  = !niveauFilter  || etudiant.niveau === niveauFilter;
-        const matchOption  = !optionFilter  || etudiant.option === optionFilter;
-        const matchFiliere = !filiereFilter || etudiant.filiere === filiereFilter;
+        const matchNiveau  = !niveauFilter  || norm(etudiant.niveau) === norm(niveauFilter);
+        const matchOption  = !optionFilter  || norm(etudiant.option) === norm(optionFilter);
+        const matchFiliere = !filiereFilter || norm(etudiant.filiere) === norm(filiereFilter);
         const matchStatut  = !statutFilter  || (etudiant.statut || 'Inscrit') === statutFilter;
         const matchRentree = !rentreeFilter || (etudiant.rentree && etudiant.rentree.toUpperCase() === rentreeFilter.toUpperCase());
         const matchTypeEtudiant = !typeEtudiantFilter || (etudiant.type_etudiant && etudiant.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
@@ -476,7 +480,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Tous</option>
-                {NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
+                {niveauxList.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
 
@@ -491,7 +495,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Toutes</option>
-                {OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                {optionsList.map(o => <option key={o} value={o}>{o}</option>)}
               </select>
             </div>
 
@@ -503,7 +507,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Toutes</option>
-                {(optionFilter && OPTION_FILIERES[optionFilter] ? OPTION_FILIERES[optionFilter] : filieresList).map(f => (
+                {filieresList.map(f => (
                   <option key={f} value={f}>{f}</option>
                 ))}
               </select>

@@ -1,4 +1,5 @@
 import type { Etudiant } from '../db/db';
+import { loadSettingsFromStorage } from '../hooks/useSettings';
 
 export const PAYMENT_TYPES = [
   "Frais Scolaire",
@@ -16,25 +17,7 @@ export const PAYMENT_TYPES = [
 export type PaymentType = typeof PAYMENT_TYPES[number];
 
 export function getAppSettings() {
-  try {
-    const saved = localStorage.getItem('isgi_settings');
-    if (saved) return JSON.parse(saved);
-  } catch(e) {}
-  
-  return {
-    tarifs: {
-      inscriptions: { nouvelle: 25000, reinscription: 20000, carteEtudiant: 5000, polo: 10000, assurance: 5000 },
-      mensualites: { 'Licence 1': 25000, 'Licence 2': 30000, 'Licence 3': 35000 },
-      cycleLocal: {
-        gestion: { 'Licence 1': 250000, 'Licence 2': 300000, 'Licence 3': 350000 },
-        gestionFrais: { s1_examen: 10000, s1_tp: 15000, s2_examen: 10000, s2_stage: 35000, s2_tp: 15000 },
-        industrie: { 'Licence 1': 350000, 'Licence 2': 400000, 'Licence 3': 450000 },
-        industrieFrais: { s1_tp: 25000, s1_examen: 10000, s2_tp: 25000, s2_examen: 10000, s2_stage: 35000 }
-      },
-      cycleInternational: { france: 2300000, londres: { 'Cycle 1': 800000, 'Cycle 2': 1000000 } },
-      coursDuSoir: { 'Licence 1': 300000, 'Licence 2': 350000, 'Licence 3': 400000 }
-    }
-  };
+  return loadSettingsFromStorage();
 }
 
 export function getAnnualCost(etudiant: Etudiant): number {
@@ -65,9 +48,17 @@ export function getAnnualCost(etudiant: Etudiant): number {
   if (cycle_formation.includes('londre')) return tarifs.cycleInternational.londres[niveau] || 800000;
 
   if (isIndustrie) {
-    return tarifs.cycleLocal.industrie[niveau] || 0;
+    if (tarifs.cycleLocal.industrie[niveau] !== undefined) return tarifs.cycleLocal.industrie[niveau];
+    if (niveau.includes('1')) return tarifs.cycleLocal.industrie['Licence 1'] ?? 350000;
+    if (niveau.includes('2')) return tarifs.cycleLocal.industrie['Licence 2'] ?? 400000;
+    if (niveau.includes('3')) return tarifs.cycleLocal.industrie['Licence 3'] ?? 450000;
+    return 0;
   } else {
-    return tarifs.cycleLocal.gestion[niveau] || 0;
+    if (tarifs.cycleLocal.gestion[niveau] !== undefined) return tarifs.cycleLocal.gestion[niveau];
+    if (niveau.includes('1')) return tarifs.cycleLocal.gestion['Licence 1'] ?? 250000;
+    if (niveau.includes('2')) return tarifs.cycleLocal.gestion['Licence 2'] ?? 300000;
+    if (niveau.includes('3')) return tarifs.cycleLocal.gestion['Licence 3'] ?? 350000;
+    return 0;
   }
 }
 
@@ -76,19 +67,13 @@ export function getRecommendedAmount(etudiant: Etudiant | undefined, typePaiemen
   const settings = getAppSettings();
   const tarifs = settings.tarifs;
   
-  const niveau = etudiant.niveau?.trim() || '';
   const option = (etudiant.option || '').toLowerCase();
   const isIndustrie = option.includes('industrie');
-  const vague = (etudiant.vague || (etudiant as any).session_cours || '').toLowerCase().trim();
-  const isSoir = vague.includes('soir');
 
   if (typePaiement === 'Inscription') return tarifs.inscriptions.nouvelle || 25000;
   if (typePaiement === 'Réinscription') return tarifs.inscriptions.reinscription || 20000;
   if (typePaiement === 'Frais Scolaire' || typePaiement === 'Mensualité') {
-    if (isSoir) {
-      return getAnnualCost(etudiant) / 10;
-    }
-    return tarifs.mensualites[niveau] || (getAnnualCost(etudiant) / 10);
+    return Math.round(getAnnualCost(etudiant) / 10);
   }
   if (typePaiement === "Frais divers (Carte d'étudiant...)") return tarifs.inscriptions.carteEtudiant || 5000;
   

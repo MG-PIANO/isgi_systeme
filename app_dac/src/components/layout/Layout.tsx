@@ -46,6 +46,7 @@ export function Layout({ currentTab, onSelectTab, onLogout, children }: LayoutPr
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncBadge, setSyncBadge] = useState<string | null>(null);
   const [dacUser, setDacUser] = useState<any>({
     nom: 'Directeur Académique',
     role: 'DAC',
@@ -98,8 +99,11 @@ export function Layout({ currentTab, onSelectTab, onLogout, children }: LayoutPr
 
   const handleSync = async () => {
     setIsSyncing(true);
+    setSyncBadge(null);
     try {
-      await syncFromSupabase();
+      const res = await syncFromSupabase();
+      setSyncBadge(res?.ok ? 'Synchronisé ✓' : 'Hors-ligne');
+      setTimeout(() => setSyncBadge(null), 4000);
     } finally {
       setIsSyncing(false);
     }
@@ -237,7 +241,7 @@ export function Layout({ currentTab, onSelectTab, onLogout, children }: LayoutPr
               className="flex items-center gap-2 bg-primary text-on-primary px-4 py-2 rounded-full text-xs lg:text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               <RefreshCw className={cn("w-4 h-4", isSyncing && "animate-spin")} />
-              <span>{isSyncing ? 'Synchronisation...' : 'Synchroniser'}</span>
+              <span>{isSyncing ? 'Synchronisation...' : (syncBadge || 'Synchroniser')}</span>
             </button>
 
             {/* Quick Messenger icon avec point rouge bien visible */}

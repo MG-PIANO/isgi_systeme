@@ -73,6 +73,12 @@ export interface Paiement {
   updated_at?: string;
 }
 
+export interface StoredSetting {
+  key: string;
+  value: any;
+  updated_at: string;
+}
+
 const db = new Dexie('ISGIDatabase') as Dexie & {
   etudiants: EntityTable<Etudiant, 'id'>;
   paiements: EntityTable<Paiement, 'id'>;
@@ -88,6 +94,7 @@ const db = new Dexie('ISGIDatabase') as Dexie & {
   messages: EntityTable<MessageChat, 'id'>;
   user_presences: EntityTable<UserPresence, 'user_id'>;
   notifications: EntityTable<NotificationItem, 'id'>;
+  app_settings: EntityTable<StoredSetting, 'key'>;
 };
 
 export const seedDatabaseIfEmpty = async () => {
@@ -124,6 +131,10 @@ db.version(2).stores({
   messages: 'id, conversation_id, sender_id, type_message, created_at',
   user_presences: 'user_id, nom_complet, en_ligne, derniere_connexion',
   notifications: 'id, user_id, type, lu, created_at'
+});
+
+db.version(3).stores({
+  app_settings: 'key'
 });
 
 /** Helper pour vérifier si un élément académique est officiellement publié par le DAC */

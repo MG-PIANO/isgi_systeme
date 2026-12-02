@@ -7,6 +7,7 @@ import { exportToPDF } from '../../utils/pdfExport';
 import { ReceiptTicket } from './ReceiptTicket';
 import { BatchPaymentModal } from './BatchPaymentModal';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../hooks/useSettings';
 
 export default function PaiementsPage() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -31,6 +32,7 @@ export default function PaiementsPage() {
   const [formData, setFormData] = useState(initialFormData);
   
   const { user } = useAuth();
+  useSettings();
 
   const paiements = useLiveQuery(() => db.paiements.toArray(), []) || [];
   const etudiants = useLiveQuery(() => db.etudiants.toArray(), []) || [];

@@ -7,7 +7,15 @@ export function getSupabaseClient(): SupabaseClient {
   const campus = getActiveCampus() || DEFAULT_CAMPUS;
   const key = `${campus.supabaseUrl}::${campus.supabaseAnonKey}`;
   if (!clientCache.has(key)) {
-    clientCache.set(key, createClient(campus.supabaseUrl, campus.supabaseAnonKey));
+    clientCache.set(
+      key,
+      createClient(campus.supabaseUrl, campus.supabaseAnonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: true
+        }
+      })
+    );
   }
   return clientCache.get(key)!;
 }

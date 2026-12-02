@@ -219,15 +219,37 @@ export async function logAction(action: string, module: string, details?: string
 }
 
 // Fonction de synchronisation sécurisée bidirectionnelle avec Supabase
-export async function syncFromSupabase() {
+export async function syncFromSupabase(): Promise<{ ok: boolean; count?: number; error?: string }> {
   try {
-    // 1. Synchroniser Étudiants
+    let etudiantsCount = 0;
+    // 0. Purger localement toute fiche de démonstration MAT-2026* (@example.com)
     try {
-      const { data: remoteEtudiants, error: errEtud } = await supabase.from('etudiants').select('*');
-      if (!errEtud && remoteEtudiants && remoteEtudiants.length > 0) {
-        await db.etudiants.bulkPut(remoteEtudiants);
+      const localAll = await db.etudiants.toArray();
+      const demoIds = localAll
+        .filter((e: any) => e.id && String(e.matricule || '').startsWith('MAT-') && String(e.email || '').endsWith('@example.com'))
+        .map((e: any) => e.id);
+      if (demoIds.length > 0) {
+        await db.etudiants.bulkDelete(demoIds);
       }
     } catch {}
+
+    // 1. Synchroniser Étudiants (et purger les fiches supprimées du serveur)
+    const { data: remoteEtudiants, error: errEtud } = await supabase.from('etudiants').select('*');
+    if (errEtud || !Array.isArray(remoteEtudiants)) {
+      return { ok: false, error: errEtud?.message || 'Serveur Supabase inaccessible' };
+    }
+    etudiantsCount = remoteEtudiants.length;
+    const remoteIds = new Set(remoteEtudiants.map((e: any) => e.id));
+    const localEtuds = await db.etudiants.toArray();
+    const staleIds = localEtuds
+      .filter((e: any) => e.id && !remoteIds.has(e.id) && e.is_synced !== 0)
+      .map((e: any) => e.id);
+    if (staleIds.length > 0) {
+      await db.etudiants.bulkDelete(staleIds);
+    }
+    if (remoteEtudiants.length > 0) {
+      await db.etudiants.bulkPut(remoteEtudiants.map((e: any) => ({ ...e, is_synced: 1 })));
+    }
 
     // 2. Synchroniser Personnel
     try {
@@ -366,8 +388,10 @@ export async function syncFromSupabase() {
     if (classesCount === 0 || matieresCount === 0 || calCount === 0 || edtCount === 0 || sallesCount === 0) {
       await seedInitialAcademicData();
     }
-  } catch (error) {
+    return { ok: true, count: etudiantsCount };
+  } catch (error: any) {
     console.warn('Sync notice:', error);
+    return { ok: false, error: String(error?.message || error || 'Erreur de synchronisation') };
   }
 }
 

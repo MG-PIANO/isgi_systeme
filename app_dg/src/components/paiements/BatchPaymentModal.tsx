@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Search, X, CheckSquare, Square, Users, CreditCard, ShieldCheck } from 'lucide-react';
 import { db, type Etudiant, type Paiement } from '../../db/db';
-import { PAYMENT_TYPES, getRecommendedAmount } from '../../utils/pricing';
+import { PAYMENT_TYPES, getRecommendedAmount, getAppSettings } from '../../utils/pricing';
 import { cn } from '../../lib/utils';
 import { exportToPDF } from '../../utils/pdfExport';
 
@@ -38,12 +38,13 @@ export function BatchPaymentModal({
   // Auto-ajuster le montant unitaire selon le type de paiement
   const handleTypeChange = (newType: string) => {
     setTypePaiement(newType);
-    if (newType === 'Inscription') setMontantUnitaire(25000);
-    else if (newType === 'Réinscription') setMontantUnitaire(20000);
-    else if (newType === 'Frais de Polo') setMontantUnitaire(10000);
-    else if (newType === "Frais divers (Carte d'étudiant...)") setMontantUnitaire(5000);
-    else if (newType === "Frais d'assurance") setMontantUnitaire(5000);
-    else if (newType === 'Frais Scolaire' || newType === 'Mensualité') setMontantUnitaire(30000);
+    const tarifs = getAppSettings().tarifs;
+    if (newType === 'Inscription') setMontantUnitaire(tarifs.inscriptions.nouvelle ?? 25000);
+    else if (newType === 'Réinscription') setMontantUnitaire(tarifs.inscriptions.reinscription ?? 20000);
+    else if (newType === 'Frais de Polo') setMontantUnitaire(tarifs.inscriptions.polo ?? 10000);
+    else if (newType === "Frais divers (Carte d'étudiant...)") setMontantUnitaire(tarifs.inscriptions.carteEtudiant ?? 5000);
+    else if (newType === "Frais d'assurance") setMontantUnitaire(tarifs.inscriptions.assurance ?? 5000);
+    else if (newType === 'Frais Scolaire' || newType === 'Mensualité') setMontantUnitaire(tarifs.mensualites?.['Licence 1'] ?? 25000);
 
     // Mettre à jour les montants des étudiants déjà sélectionnés
     if (selectedStudents.size > 0) {

@@ -18,7 +18,8 @@ import {
   FileText,
   School,
   MessageSquare,
-  Globe
+  Globe,
+  CalendarDays
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
@@ -70,6 +71,7 @@ export function Layout() {
     { name: 'Supervision Pédagogique (DAC)', href: '/academique', icon: School },
     { name: 'Gestion des RH (GRH)', href: '/personnel', icon: Users },
     { name: 'Paiements & Caisse', href: '/paiements', icon: CreditCard },
+    { name: 'Bilan Paiements (10 mois)', href: '/bilan-paiements', icon: CalendarDays },
     { name: 'Dépenses', href: '/depenses', icon: Wallet },
     { name: 'Inscriptions', href: '/inscriptions', icon: Building2 },
     { name: 'Prévisions & ROI', href: '/previsions-roi', icon: TrendingUp },

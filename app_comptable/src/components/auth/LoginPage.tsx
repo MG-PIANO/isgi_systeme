@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, Loader2, AlertCircle, UserPlus } from 'lucide-react';
+import { LogIn, Loader2, AlertCircle, UserPlus, Clock } from 'lucide-react';
 import { RegisterModal } from './RegisterModal';
 import { CampusLoginSelector } from './CampusLoginSelector';
+import { fetchComptableRolesMap, resolveComptableLevel } from '../../services/comptableRoleService';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, logoutReason, clearLogoutReason } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('isgi_last_email') || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,6 +18,7 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    clearLogoutReason();
     setLoading(true);
 
     try {
@@ -56,7 +58,9 @@ export function LoginPage() {
 
         // Define allowed roles for this specific app (Comptabilité & Finances App)
         const allowedRoles = [
-          'comptable', 
+          'comptable',
+          'comptable_principal',
+          'comptable_secondaire',
           'gestionnaire_principal', 
           'gestionnaire_secondaire', 
           'secretariat', 
@@ -88,12 +92,22 @@ export function LoginPage() {
             description: `Connexion réussie depuis l'application Comptabilité`
           }]);
 
+        const rolesMap = await fetchComptableRolesMap();
+        const comptableLevel = resolveComptableLevel(
+          profile.role,
+          profile.id,
+          profile.email,
+          data.user.user_metadata?.comptable_role || data.user.user_metadata?.role,
+          rolesMap
+        );
+
         // Create a user object matching our AuthContext User interface
         const user = {
           id: profile.id, // Using the UUID from Supabase
           name: profile.nom_complet,
           email: profile.email,
           role: profile.role,
+          comptableLevel,
           location: data.user.user_metadata?.location || 'Brazzaville'
         };
         
@@ -115,13 +129,20 @@ export function LoginPage() {
           <div className="w-16 h-16 bg-surface-container-lowest rounded-full mx-auto mb-4 flex items-center justify-center overflow-hidden">
             <img src="./logo.jpg" alt="ISGI Logo" className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-2xl font-bold">ISGI System</h1>
-          <p className="text-primary-container/80 mt-1">Espace Comptabilité</p>
+          <h1 className="text-2xl font-bold">ISGI Comptabilité</h1>
+          <p className="text-primary-container/80 mt-1">Espace Comptabilité &amp; Finances</p>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6">
           {/* Sélecteur de Campus ISGI */}
           <CampusLoginSelector />
+
+          {logoutReason === 'inactivity' && !error && (
+            <div className="mb-4 p-3 bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 rounded-lg flex items-start gap-2 text-sm">
+              <Clock className="w-5 h-5 flex-shrink-0 mt-0.5" />
+              <span>Session verrouillée après 10 minutes d&apos;inactivité. Veuillez saisir votre mot de passe pour vous reconnecter.</span>
+            </div>
+          )}
 
           {error && (
             <div className="mb-4 p-3 bg-error-container text-on-error-container rounded-lg flex items-center gap-2 text-sm">
@@ -138,6 +159,7 @@ export function LoginPage() {
               <input
                 type="email"
                 required
+                autoFocus={!email}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-2 bg-surface-container-low border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
@@ -152,6 +174,7 @@ export function LoginPage() {
               <input
                 type="password"
                 required
+                autoFocus={Boolean(email)}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-4 py-2 bg-surface-container-low border border-outline-variant rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
@@ -194,7 +217,7 @@ export function LoginPage() {
       <RegisterModal
         isOpen={isRegisterOpen}
         onClose={() => setIsRegisterOpen(false)}
-        defaultRole="comptable"
+        defaultRole="comptable_secondaire"
         onRegisteredSuccess={(createdEmail) => {
           setEmail(createdEmail);
           setError('');

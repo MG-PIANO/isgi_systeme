@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getFinancialStatus } from '../../utils/pricing';
 import { exportToPDF } from '../../utils/pdfExport';
+import { useSettings } from '../../hooks/useSettings';
 
 export default function HistoriquePaiementsPage() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -11,6 +12,7 @@ export default function HistoriquePaiementsPage() {
 
   const etudiants = useLiveQuery(() => db.etudiants.toArray()) || [];
   const paiements = useLiveQuery(() => db.paiements.toArray()) || [];
+  const { settings } = useSettings();
 
   // Filter students based on search term
   const filteredEtudiants = useMemo(() => {
@@ -42,7 +44,7 @@ export default function HistoriquePaiementsPage() {
       .filter(p => !p.type_paiement || p.type_paiement === 'Frais Scolaire')
       .reduce((sum, p) => sum + Number(p.montant || 0), 0);
     return getFinancialStatus(selectedEtudiant, paidScolarite);
-  }, [selectedEtudiant, studentPaiements]);
+  }, [selectedEtudiant, studentPaiements, settings]);
 
   const handleExportListPDF = () => {
     const columns = [

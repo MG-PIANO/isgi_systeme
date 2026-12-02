@@ -14,6 +14,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { supabase } from '../../db/supabaseClient';
+import { saveComptableRoleOverride } from '../../services/comptableRoleService';
 
 interface RegisterModalProps {
   isOpen: boolean;
@@ -22,7 +23,7 @@ interface RegisterModalProps {
   defaultRole?: string;
 }
 
-export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRole = 'comptable' }: RegisterModalProps) {
+export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRole = 'comptable_secondaire' }: RegisterModalProps) {
   const [nomComplet, setNomComplet] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState(defaultRole);
@@ -73,7 +74,8 @@ export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRol
         options: {
           data: {
             nom_complet: cleanNom,
-            role: role
+            role: role,
+            comptable_role: role
           }
         }
       });
@@ -108,6 +110,23 @@ export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRol
 
         if (userTableError) {
           console.warn('Avertissement insertion utilisateurs:', userTableError);
+          if (role === 'comptable_principal' || role === 'comptable_secondaire') {
+            await supabase
+              .from('utilisateurs')
+              .upsert([{
+                id: userId,
+                email: cleanEmail,
+                nom_complet: cleanNom,
+                role: 'comptable',
+                statut: 'actif',
+                date_creation: new Date().toISOString(),
+                derniere_connexion: new Date().toISOString()
+              }]);
+          }
+        }
+
+        if (role === 'comptable_principal' || role === 'comptable_secondaire') {
+          await saveComptableRoleOverride(userId, cleanEmail, role);
         }
 
         // 3. Synchronisation dans 'user_presences' pour le module Messenger
@@ -116,6 +135,8 @@ export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRol
           admin: 'Admin Principal',
           dac: 'Directeur des Affaires Académiques (DAC)',
           comptable: 'Comptable',
+          comptable_principal: 'Comptable Principal',
+          comptable_secondaire: 'Comptable Secondaire',
           secretariat: 'Secrétariat',
           secretaire_dac: 'Secrétaire du DAC',
           surveillant: 'Surveillant',
@@ -273,6 +294,8 @@ export function RegisterModal({ isOpen, onClose, onRegisteredSuccess, defaultRol
                     onChange={(e) => setRole(e.target.value)}
                     className="w-full pl-11 pr-4 py-2.5 bg-surface-container-low border border-outline-variant rounded-xl text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all cursor-pointer font-medium"
                   >
+                    <option value="comptable_secondaire">Comptable Secondaire (Gestion du site)</option>
+                    <option value="comptable_principal">Comptable Principal (Multi-sites &amp; Supervision)</option>
                     <option value="comptable">Comptable</option>
                     <option value="admin_principal">Admin Principal</option>
                     <option value="dac">DAC (Directeur Académique)</option>

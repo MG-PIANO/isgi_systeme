@@ -124,6 +124,12 @@ export interface AuditLog {
   niveau: string;
 }
 
+export interface StoredSetting {
+  key: string;
+  value: any;
+  updated_at: string;
+}
+
 const db = new Dexie('ISGIDatabase') as Dexie & {
   etudiants: EntityTable<Etudiant, 'id'>;
   paiements: EntityTable<Paiement, 'id'>;
@@ -150,6 +156,7 @@ const db = new Dexie('ISGIDatabase') as Dexie & {
   sujets_evaluations: EntityTable<SujetEvaluation, 'id'>;
   pointages_acces_personnel: EntityTable<PointageAccesPersonnel, 'id'>;
   rapports_journaliers_personnel: EntityTable<RapportJournalierPersonnel, 'id'>;
+  app_settings: EntityTable<StoredSetting, 'key'>;
 };
 
 export const seedDatabaseIfEmpty = async () => {
@@ -200,6 +207,10 @@ db.version(3).stores({
   sujets_evaluations: 'id, classe_id, matiere_id, enseignant_id, statut, type_evaluation',
   pointages_acces_personnel: 'id, matricule, personnel_id, date_jour, type_scan, statut',
   rapports_journaliers_personnel: 'id, matricule, personnel_id, date_jour, statut_validation, type_personnel'
+});
+
+db.version(4).stores({
+  app_settings: 'key'
 });
 
 /** Helper générique pour pousser un objet vers Supabase */

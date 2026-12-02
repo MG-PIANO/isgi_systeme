@@ -1,16 +1,79 @@
-import { useState } from 'react';
-import { Settings, Building2, Wallet, Users, Shield, Database, Plus, Trash2, Save, Download } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Settings, Building2, Wallet, Users, Shield, Database, Plus, Trash2, Save, Download, RefreshCw } from 'lucide-react';
 import { useSettings } from '../../hooks/useSettings';
 import * as XLSX from 'xlsx';
 import { db } from '../../db/db';
+import { useAuth } from '../../context/AuthContext';
+import { supabase } from '../../db/supabaseClient';
+import {
+  fetchComptableRolesMap,
+  saveComptableRoleOverride,
+  resolveComptableLevel,
+  type ComptableRoleCode
+} from '../../services/comptableRoleService';
 
-type TabType = 'general' | 'finances' | 'personnel' | 'securite' | 'donnees';
+type TabType = 'general' | 'finances' | 'personnel' | 'securite' | 'roles' | 'donnees';
 
 export function ParametresPage() {
   const { settings, updateSettings } = useSettings();
+  const { isPrincipal, refreshUserRole } = useAuth();
   
   const [activeTab, setActiveTab] = useState<TabType>('general');
   const [savedMessage, setSavedMessage] = useState('');
+
+  // Gestion des rôles comptables (Comptable Principal uniquement)
+  const [comptableUsers, setComptableUsers] = useState<any[]>([]);
+  const [rolesMap, setRolesMap] = useState<Record<string, ComptableRoleCode>>({});
+  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+
+  const loadComptableUsers = async () => {
+    setLoadingRoles(true);
+    try {
+      const [usersRes, map] = await Promise.all([
+        supabase
+          .from('utilisateurs')
+          .select('id, email, nom_complet, role, statut')
+          .order('nom_complet', { ascending: true }),
+        fetchComptableRolesMap()
+      ]);
+      const allowed = new Set([
+        'comptable',
+        'comptable_principal',
+        'comptable_secondaire',
+        'gestionnaire_principal',
+        'gestionnaire_secondaire',
+        'admin',
+        'admin_principal'
+      ]);
+      const list = (usersRes.data || []).filter((u: any) =>
+        allowed.has(String(u.role || '').toLowerCase())
+      );
+      setComptableUsers(list);
+      setRolesMap(map);
+    } finally {
+      setLoadingRoles(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isPrincipal && activeTab === 'roles') {
+      loadComptableUsers();
+    }
+  }, [isPrincipal, activeTab]);
+
+  const handleToggleComptableRole = async (u: any, targetRole: ComptableRoleCode) => {
+    setUpdatingRoleId(u.id);
+    const res = await saveComptableRoleOverride(u.id, u.email, targetRole);
+    if (res.ok) {
+      await loadComptableUsers();
+      await refreshUserRole();
+      showSavedMessage(`Rôle mis à jour pour ${u.nom_complet}`);
+    } else {
+      alert(res.error || 'Erreur lors de la mise à jour du rôle.');
+    }
+    setUpdatingRoleId(null);
+  };
   
   // Local state for forms to avoid saving on every keystroke
   const [generalForm, setGeneralForm] = useState({
@@ -37,6 +100,50 @@ export function ParametresPage() {
     deductions: [...settings.deductions]
   });
 
+  const isLocalWriteRef = useRef(false);
+
+  // Resynchroniser les formulaires si settings est hydraté depuis IndexedDB au démarrage
+  useEffect(() => {
+    if (isLocalWriteRef.current) {
+      isLocalWriteRef.current = false;
+      return;
+    }
+    setGeneralForm({
+      anneeAcademique: settings.anneeAcademique,
+      nomEcole: settings.nomEcole,
+      sigle: settings.sigle,
+      nomComptable: settings.nomComptable,
+      nomDG: settings.nomDG
+    });
+    const copy = JSON.parse(JSON.stringify(settings.tarifs));
+    if (!copy.coursDuSoir) {
+      copy.coursDuSoir = { 'Licence 1': 300000, 'Licence 2': 350000, 'Licence 3': 400000 };
+    }
+    setFinancesForm(prev => ({
+      tarifs: copy,
+      categoriesDepenses: [...settings.categoriesDepenses],
+      newCategory: prev.newCategory
+    }));
+    setPersonnelForm({
+      deductions: [...settings.deductions]
+    });
+  }, [settings]);
+
+  const updateFinancesAndSave = (
+    updater: typeof financesForm | ((prev: typeof financesForm) => typeof financesForm),
+    skipPersist: boolean = false
+  ) => {
+    const next = typeof updater === 'function' ? updater(financesForm) : updater;
+    setFinancesForm(next);
+    if (!skipPersist) {
+      isLocalWriteRef.current = true;
+      updateSettings({
+        tarifs: next.tarifs,
+        categoriesDepenses: next.categoriesDepenses
+      });
+    }
+  };
+
   const [securityForm, setSecurityForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -45,25 +152,26 @@ export function ParametresPage() {
     success: ''
   });
 
-  const showSavedMessage = () => {
-    setSavedMessage('Paramètres enregistrés avec succès !');
-    setTimeout(() => setSavedMessage(''), 3000);
+  const showSavedMessage = (msg: string = 'Paramètres enregistrés avec succès !') => {
+    setSavedMessage(msg);
+    setTimeout(() => setSavedMessage(''), 3500);
   };
 
   const handleSaveGeneral = () => {
-    updateSettings(generalForm);
+    updateSettings(generalForm, true);
     showSavedMessage();
   };
 
   const handleSaveFinances = () => {
+    isLocalWriteRef.current = true;
     const { newCategory, ...rest } = financesForm;
-    updateSettings(rest);
-    showSavedMessage();
+    updateSettings(rest, true);
+    showSavedMessage('Grille tarifaire enregistrée et synchronisée pour toutes les applications !');
   };
 
   const handleAddCategory = () => {
     if (financesForm.newCategory.trim()) {
-      setFinancesForm(prev => ({
+      updateFinancesAndSave(prev => ({
         ...prev,
         categoriesDepenses: [...prev.categoriesDepenses, prev.newCategory.trim()],
         newCategory: ''
@@ -72,7 +180,7 @@ export function ParametresPage() {
   };
 
   const handleRemoveCategory = (index: number) => {
-    setFinancesForm(prev => ({
+    updateFinancesAndSave(prev => ({
       ...prev,
       categoriesDepenses: prev.categoriesDepenses.filter((_, i) => i !== index)
     }));
@@ -137,13 +245,14 @@ export function ParametresPage() {
     }
   };
 
-  const tabs = [
+  const tabs: Array<{ id: TabType; label: string; icon: any }> = [
     { id: 'general', label: 'Général', icon: Building2 },
     { id: 'finances', label: 'Finances', icon: Wallet },
     { id: 'personnel', label: 'Personnel', icon: Users },
     { id: 'securite', label: 'Sécurité', icon: Shield },
+    ...(isPrincipal ? [{ id: 'roles' as TabType, label: 'Rôles Comptables', icon: Shield }] : []),
     { id: 'donnees', label: 'Données', icon: Database },
-  ] as const;
+  ];
 
   return (
     <div className="space-y-6">
@@ -167,7 +276,7 @@ export function ParametresPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col md:flex-row min-h-[600px] overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 flex flex-col md:flex-row min-h-[600px]">
         {/* Sidebar Menu */}
         <div className="w-full md:w-64 bg-gray-50 border-r border-gray-100 flex flex-col">
           {tabs.map((tab) => {
@@ -261,6 +370,14 @@ export function ParametresPage() {
 
           {activeTab === 'finances' && (
             <div className="space-y-10 animate-fade-in max-w-4xl">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                <div className="text-sm text-emerald-900">
+                  <span className="font-bold">Sauvegarde automatique et synchronisation cloud activées ✓</span> — Toute modification s'applique immédiatement à l'app Comptable, Gestionnaire et DG.
+                </div>
+                <button onClick={handleSaveFinances} className="flex items-center justify-center gap-2 bg-[#F39200] text-white px-5 py-2 rounded-lg hover:bg-[#d68000] font-bold shadow-sm transition-all shrink-0">
+                  <Save className="h-4 w-4" /> Enregistrer
+                </button>
+              </div>
               
               {/* CONDITIONS D'INSCRIPTIONS */}
               <div>
@@ -278,42 +395,118 @@ export function ParametresPage() {
                         <div>
                           <div className="bg-[#F39200] text-white text-sm font-bold px-6 py-1 rounded-full inline-block mb-2 uppercase tracking-wider">Inscriptions</div>
                           <div className="flex items-end justify-center gap-1">
-                            <input type="number" value={financesForm.tarifs.inscriptions.nouvelle} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, nouvelle: parseInt(e.target.value)||0}}})} className="w-40 bg-white/10 border-0 border-b-2 border-[#F39200] text-4xl font-bold rounded-t-md p-2 text-center focus:ring-0 focus:bg-white/20 transition-all" />
+                            <input type="number" value={financesForm.tarifs.inscriptions.nouvelle} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, nouvelle: parseInt(e.target.value)||0}}})} className="w-40 bg-white/10 border-0 border-b-2 border-[#F39200] text-4xl font-bold rounded-t-md p-2 text-center focus:ring-0 focus:bg-white/20 transition-all" />
                             <span className="text-2xl font-bold text-[#F39200]">F</span>
                           </div>
                         </div>
                         <div>
                           <div className="bg-[#F39200] text-white text-sm font-bold px-6 py-1 rounded-full inline-block mb-2 uppercase tracking-wider">Réinscriptions</div>
                           <div className="flex items-end justify-center gap-1">
-                            <input type="number" value={financesForm.tarifs.inscriptions.reinscription} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, reinscription: parseInt(e.target.value)||0}}})} className="w-40 bg-white/10 border-0 border-b-2 border-[#F39200] text-4xl font-bold rounded-t-md p-2 text-center focus:ring-0 focus:bg-white/20 transition-all" />
+                            <input type="number" value={financesForm.tarifs.inscriptions.reinscription} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, reinscription: parseInt(e.target.value)||0}}})} className="w-40 bg-white/10 border-0 border-b-2 border-[#F39200] text-4xl font-bold rounded-t-md p-2 text-center focus:ring-0 focus:bg-white/20 transition-all" />
                             <span className="text-2xl font-bold text-[#F39200]">F</span>
                           </div>
                         </div>
-                        <div className="pt-4 border-t border-white/20 flex items-center justify-between">
-                           <label className="text-sm font-medium text-white/90">Carte d'étudiant:</label>
-                           <div className="flex items-center gap-1">
-                             <input type="number" value={financesForm.tarifs.inscriptions.carteEtudiant} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, carteEtudiant: parseInt(e.target.value)||0}}})} className="w-24 bg-white/10 border-0 border-b border-purple-400 text-lg rounded-t-md px-2 py-1 focus:ring-0 text-right" />
-                             <span className="text-white/80">Fcfa</span>
-                           </div>
+                        <div className="pt-4 border-t border-white/20 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <label className="text-sm font-medium text-white/90">Carte d'étudiant:</label>
+                            <div className="flex items-center gap-1">
+                              <input type="number" value={financesForm.tarifs.inscriptions.carteEtudiant} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, carteEtudiant: parseInt(e.target.value)||0}}})} className="w-24 bg-white/10 border-0 border-b border-purple-400 text-lg rounded-t-md px-2 py-1 focus:ring-0 text-right" />
+                              <span className="text-white/80">Fcfa</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <label className="text-sm font-medium text-white/90">Polo:</label>
+                            <div className="flex items-center gap-1">
+                              <input type="number" value={financesForm.tarifs.inscriptions.polo ?? 10000} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, polo: parseInt(e.target.value)||0}}})} className="w-24 bg-white/10 border-0 border-b border-purple-400 text-lg rounded-t-md px-2 py-1 focus:ring-0 text-right" />
+                              <span className="text-white/80">Fcfa</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <label className="text-sm font-medium text-white/90">Assurance:</label>
+                            <div className="flex items-center gap-1">
+                              <input type="number" value={financesForm.tarifs.inscriptions.assurance ?? 5000} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, inscriptions: {...financesForm.tarifs.inscriptions, assurance: parseInt(e.target.value)||0}}})} className="w-24 bg-white/10 border-0 border-b border-purple-400 text-lg rounded-t-md px-2 py-1 focus:ring-0 text-right" />
+                              <span className="text-white/80">Fcfa</span>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Frais Mensuels */}
-                  <div className="bg-[#3B1E6B] rounded-2xl p-6 text-white shadow-xl border-4 border-white ring-2 ring-gray-100 flex flex-col justify-center">
-                    <div className="text-[#F39200] font-bold mb-6 tracking-wider text-xl text-center">FRAIS MENSUEL</div>
-                    <div className="space-y-4">
-                      {Object.entries(financesForm.tarifs.mensualites).map(([niveau, montant]) => (
-                        <div key={niveau} className="flex items-center justify-between text-lg font-medium">
-                          <span>{niveau}</span>
-                          <div className="flex items-center gap-2">
-                            <span>:</span>
-                            <input type="number" value={montant as number} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, mensualites: {...financesForm.tarifs.mensualites, [niveau]: parseInt(e.target.value)||0}}})} className="w-28 bg-white/10 border-0 border-b border-purple-400 rounded-t-md p-1 focus:ring-0 text-right" />
-                            <span className="text-white">F</span>
+                  {/* Frais Mensuels (reliés aux coûts annuels sur 10 mois) */}
+                  <div className="bg-[#3B1E6B] rounded-2xl p-6 text-white shadow-xl border-4 border-white ring-2 ring-gray-100 flex flex-col justify-center space-y-5">
+                    <div className="text-[#F39200] font-bold tracking-wider text-xl text-center">FRAIS MENSUEL (10 MOIS)</div>
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-bold uppercase tracking-wider text-purple-200 border-b border-white/15 pb-1">
+                        Gestion & Technologie
+                      </div>
+                      {Object.entries(financesForm.tarifs.cycleLocal.gestion).map(([niveau, annuel]) => {
+                        const mensuel = Math.round((Number(annuel) || 0) / 10);
+                        return (
+                          <div key={`g-${niveau}`} className="flex items-center justify-between text-base font-medium">
+                            <span>{niveau}</span>
+                            <div className="flex items-center gap-2">
+                              <span>:</span>
+                              <input
+                                type="number"
+                                value={mensuel}
+                                onChange={e => {
+                                  const mVal = parseInt(e.target.value) || 0;
+                                  updateFinancesAndSave(prev => ({
+                                    ...prev,
+                                    tarifs: {
+                                      ...prev.tarifs,
+                                      mensualites: { ...prev.tarifs.mensualites, [niveau]: mVal },
+                                      cycleLocal: {
+                                        ...prev.tarifs.cycleLocal,
+                                        gestion: { ...prev.tarifs.cycleLocal.gestion, [niveau]: mVal * 10 }
+                                      }
+                                    }
+                                  }));
+                                }}
+                                className="w-28 bg-white/10 border-0 border-b border-purple-400 rounded-t-md p-1 focus:ring-0 text-right font-bold"
+                              />
+                              <span className="text-white text-sm">F/m</span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-white/20">
+                      <div className="text-xs font-bold uppercase tracking-wider text-[#F39200] border-b border-white/15 pb-1">
+                        Option Industrie
+                      </div>
+                      {Object.entries(financesForm.tarifs.cycleLocal.industrie).map(([niveau, annuel]) => {
+                        const mensuel = Math.round((Number(annuel) || 0) / 10);
+                        return (
+                          <div key={`i-${niveau}`} className="flex items-center justify-between text-base font-medium">
+                            <span>{niveau}</span>
+                            <div className="flex items-center gap-2">
+                              <span>:</span>
+                              <input
+                                type="number"
+                                value={mensuel}
+                                onChange={e => {
+                                  const mVal = parseInt(e.target.value) || 0;
+                                  updateFinancesAndSave(prev => ({
+                                    ...prev,
+                                    tarifs: {
+                                      ...prev.tarifs,
+                                      cycleLocal: {
+                                        ...prev.tarifs.cycleLocal,
+                                        industrie: { ...prev.tarifs.cycleLocal.industrie, [niveau]: mVal * 10 }
+                                      }
+                                    }
+                                  }));
+                                }}
+                                className="w-28 bg-white/10 border-0 border-b border-[#F39200] rounded-t-md p-1 focus:ring-0 text-right font-bold"
+                              />
+                              <span className="text-white text-sm">F/m</span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -329,7 +522,7 @@ export function ParametresPage() {
                     <div className="flex flex-col items-center justify-center space-y-2 h-20">
                       <span className="font-semibold text-gray-700">Licence, Master :</span>
                       <div className="flex items-center gap-2">
-                        <input type="number" value={financesForm.tarifs.cycleInternational.france} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleInternational: {...financesForm.tarifs.cycleInternational, france: parseInt(e.target.value)||0}}})} className="w-36 rounded-md border-gray-300 p-2 border text-center font-bold text-gray-900" />
+                        <input type="number" value={financesForm.tarifs.cycleInternational.france} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleInternational: {...financesForm.tarifs.cycleInternational, france: parseInt(e.target.value)||0}}})} className="w-36 rounded-md border-gray-300 p-2 border text-center font-bold text-gray-900" />
                         <span className="text-gray-500 font-medium">F / Année</span>
                       </div>
                     </div>
@@ -341,7 +534,7 @@ export function ParametresPage() {
                       {Object.entries(financesForm.tarifs.cycleInternational.londres).map(([cycle, montant]) => (
                         <div key={cycle} className="flex items-center gap-2">
                           <span className="w-20 font-semibold text-gray-700">{cycle} :</span>
-                          <input type="number" value={montant as number} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleInternational: {...financesForm.tarifs.cycleInternational, londres: {...financesForm.tarifs.cycleInternational.londres, [cycle]: parseInt(e.target.value)||0}}}})} className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right" />
+                          <input type="number" value={montant as number} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleInternational: {...financesForm.tarifs.cycleInternational, londres: {...financesForm.tarifs.cycleInternational.londres, [cycle]: parseInt(e.target.value)||0}}}})} className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right" />
                           <span className="text-gray-500 font-medium whitespace-nowrap">F / Année</span>
                         </div>
                       ))}
@@ -361,10 +554,30 @@ export function ParametresPage() {
                     <div className="bg-[#3B1E6B] text-white text-center py-2 rounded-full font-bold shadow-md">GESTION & TECHNOLOGIE</div>
                     <div className="bg-gray-50 rounded-xl p-4 border-2 border-gray-100 shadow-sm space-y-3">
                       {Object.entries(financesForm.tarifs.cycleLocal.gestion).map(([niveau, montant]) => (
-                        <div key={niveau} className="flex items-center gap-2">
-                          <span className="w-24 font-bold text-gray-700">{niveau} :</span>
-                          <input type="number" value={montant as number} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestion: {...financesForm.tarifs.cycleLocal.gestion, [niveau]: parseInt(e.target.value)||0}}}})} className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right" />
-                          <span className="text-gray-500 font-medium">/ Année</span>
+                        <div key={niveau} className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="w-24 font-bold text-gray-700">{niveau} :</span>
+                            <input
+                              type="number"
+                              value={montant as number}
+                              onChange={e => {
+                                const annVal = parseInt(e.target.value) || 0;
+                                updateFinancesAndSave(prev => ({
+                                  ...prev,
+                                  tarifs: {
+                                    ...prev.tarifs,
+                                    mensualites: { ...prev.tarifs.mensualites, [niveau]: Math.round(annVal / 10) },
+                                    cycleLocal: { ...prev.tarifs.cycleLocal, gestion: { ...prev.tarifs.cycleLocal.gestion, [niveau]: annVal } }
+                                  }
+                                }));
+                              }}
+                              className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right"
+                            />
+                            <span className="text-gray-500 font-medium">/ Année</span>
+                          </div>
+                          <div className="text-right text-xs text-purple-700 font-medium">
+                            = {Math.round((Number(montant) || 0) / 10).toLocaleString('fr-FR')} F / mois
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -373,12 +586,12 @@ export function ParametresPage() {
                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3">
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais d'examen :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s1_examen} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s1_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s1_examen} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s1_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Travaux pratiques :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s1_tp} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s1_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s1_tp} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s1_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                     </div>
@@ -387,17 +600,17 @@ export function ParametresPage() {
                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3">
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais d'examen :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_examen} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_examen} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais de stage :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_stage} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_stage: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_stage} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_stage: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Travaux pratiques :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_tp} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.gestionFrais.s2_tp} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, gestionFrais: {...financesForm.tarifs.cycleLocal.gestionFrais, s2_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                     </div>
@@ -408,10 +621,15 @@ export function ParametresPage() {
                     <div className="bg-[#3B1E6B] text-white text-center py-2 rounded-full font-bold shadow-md">OPTION INDUSTRIE</div>
                     <div className="bg-gray-50 rounded-xl p-4 border-2 border-gray-100 shadow-sm space-y-3">
                       {Object.entries(financesForm.tarifs.cycleLocal.industrie).map(([niveau, montant]) => (
-                        <div key={niveau} className="flex items-center gap-2">
-                          <span className="w-24 font-bold text-gray-700">{niveau} :</span>
-                          <input type="number" value={montant as number} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrie: {...financesForm.tarifs.cycleLocal.industrie, [niveau]: parseInt(e.target.value)||0}}}})} className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right" />
-                          <span className="text-gray-500 font-medium">/ Année</span>
+                        <div key={niveau} className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="w-24 font-bold text-gray-700">{niveau} :</span>
+                            <input type="number" value={montant as number} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrie: {...financesForm.tarifs.cycleLocal.industrie, [niveau]: parseInt(e.target.value)||0}}}})} className="flex-1 rounded-md border-gray-300 p-1.5 border font-bold text-gray-900 text-right" />
+                            <span className="text-gray-500 font-medium">/ Année</span>
+                          </div>
+                          <div className="text-right text-xs text-orange-700 font-medium">
+                            = {Math.round((Number(montant) || 0) / 10).toLocaleString('fr-FR')} F / mois
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -420,12 +638,12 @@ export function ParametresPage() {
                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3">
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Accessoires TP :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s1_tp} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s1_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s1_tp} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s1_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais d'examen :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s1_examen} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s1_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s1_examen} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s1_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                     </div>
@@ -434,17 +652,17 @@ export function ParametresPage() {
                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-3">
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Accessoires TP :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_tp} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_tp} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_tp: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais d'examen :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_examen} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_examen} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_examen: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                        <div className="flex items-center gap-2">
                          <span className="flex-1 font-medium text-gray-700">• Frais de stage :</span>
-                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_stage} onChange={e => setFinancesForm({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_stage: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
+                         <input type="number" value={financesForm.tarifs.cycleLocal.industrieFrais.s2_stage} onChange={e => updateFinancesAndSave({...financesForm, tarifs: {...financesForm.tarifs, cycleLocal: {...financesForm.tarifs.cycleLocal, industrieFrais: {...financesForm.tarifs.cycleLocal.industrieFrais, s2_stage: parseInt(e.target.value)||0}}}})} className="w-24 rounded border-gray-300 p-1 border text-right font-medium" />
                          <span className="text-gray-600">F</span>
                        </div>
                     </div>
@@ -478,7 +696,7 @@ export function ParametresPage() {
                           <input 
                             type="number" 
                             value={financesForm.tarifs.coursDuSoir?.['Licence 1'] ?? 300000} 
-                            onChange={e => setFinancesForm({
+                            onChange={e => updateFinancesAndSave({
                               ...financesForm, 
                               tarifs: {
                                 ...financesForm.tarifs, 
@@ -510,7 +728,7 @@ export function ParametresPage() {
                           <input 
                             type="number" 
                             value={financesForm.tarifs.coursDuSoir?.['Licence 2'] ?? 350000} 
-                            onChange={e => setFinancesForm({
+                            onChange={e => updateFinancesAndSave({
                               ...financesForm, 
                               tarifs: {
                                 ...financesForm.tarifs, 
@@ -542,7 +760,7 @@ export function ParametresPage() {
                           <input 
                             type="number" 
                             value={financesForm.tarifs.coursDuSoir?.['Licence 3'] ?? 400000} 
-                            onChange={e => setFinancesForm({
+                            onChange={e => updateFinancesAndSave({
                               ...financesForm, 
                               tarifs: {
                                 ...financesForm.tarifs, 
@@ -584,7 +802,7 @@ export function ParametresPage() {
                   <input
                     type="text"
                     value={financesForm.newCategory}
-                    onChange={e => setFinancesForm({...financesForm, newCategory: e.target.value})}
+                    onChange={e => updateFinancesAndSave({...financesForm, newCategory: e.target.value})}
                     placeholder="Nouvelle catégorie (ex: Assurance)..."
                     className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-[#3B1E6B] focus:ring-[#3B1E6B] p-2 border"
                     onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
@@ -730,6 +948,87 @@ export function ParametresPage() {
                 >
                   <Shield className="h-4 w-4" /> Mettre à jour la sécurité
                 </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'roles' && isPrincipal && (
+            <div className="space-y-6 animate-fade-in">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">Gestion des Rôles Comptables</h2>
+                  <p className="text-sm text-gray-500">
+                    Définissez qui dispose des droits de <strong>Comptable Principal</strong> (supervision multi-sites) ou de <strong>Comptable Secondaire</strong> (gestion du site local).
+                  </p>
+                </div>
+                <button
+                  onClick={loadComptableUsers}
+                  disabled={loadingRoles}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-xs font-semibold hover:bg-gray-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loadingRoles ? 'animate-spin' : ''}`} />
+                  Actualiser
+                </button>
+              </div>
+
+              <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                  <thead className="bg-gray-50 text-xs uppercase text-gray-600">
+                    <tr>
+                      <th className="py-3 px-4 text-left">Nom Complet</th>
+                      <th className="py-3 px-4 text-left">Email</th>
+                      <th className="py-3 px-4 text-left">Rôle Effectif</th>
+                      <th className="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {loadingRoles ? (
+                      <tr><td colSpan={4} className="py-8 text-center text-gray-500">Chargement des comptes...</td></tr>
+                    ) : comptableUsers.length === 0 ? (
+                      <tr><td colSpan={4} className="py-8 text-center text-gray-500">Aucun compte comptable trouvé.</td></tr>
+                    ) : (
+                      comptableUsers.map((u) => {
+                        const effectiveLevel = resolveComptableLevel(u.role, u.id, u.email, undefined, rolesMap);
+                        const isUserPrincipal = effectiveLevel === 'principal';
+                        return (
+                          <tr key={u.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-4 font-semibold text-gray-900">{u.nom_complet}</td>
+                            <td className="py-3 px-4 text-gray-600">{u.email}</td>
+                            <td className="py-3 px-4">
+                              <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                isUserPrincipal
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-gray-100 text-gray-700'
+                              }`}>
+                                {isUserPrincipal ? 'Comptable Principal' : 'Comptable Secondaire'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <div className="inline-flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={updatingRoleId === u.id || isUserPrincipal}
+                                  onClick={() => handleToggleComptableRole(u, 'comptable_principal')}
+                                  className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
+                                >
+                                  Principal
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={updatingRoleId === u.id || !isUserPrincipal}
+                                  onClick={() => handleToggleComptableRole(u, 'comptable_secondaire')}
+                                  className="px-3 py-1 rounded-lg text-xs font-bold bg-gray-200 text-gray-800 hover:bg-gray-300 disabled:opacity-40"
+                                >
+                                  Secondaire
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

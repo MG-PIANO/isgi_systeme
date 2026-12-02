@@ -76,7 +76,6 @@ export function getDossierStats(etudiant: Etudiant) {
   return { count, total, isComplete, percentage, docs };
 }
 
-const NIVEAUX = ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"];
 const CYCLES = ["Licence", "Master", "Cycle 1", "Cycle 2"];
 const NIVEAUX_PAR_CYCLE: Record<string, string[]> = {
   "Licence": ["Licence 1", "Licence 2", "Licence 3"],
@@ -84,6 +83,8 @@ const NIVEAUX_PAR_CYCLE: Record<string, string[]> = {
   "Cycle 1": ["Cycle 1 (Année 1)", "Cycle 1 (Année 2)", "Cycle 1 (Année 3)"],
   "Cycle 2": ["Cycle 2 (Année 1)", "Cycle 2 (Année 2)"]
 };
+const NIVEAUX = Object.values(NIVEAUX_PAR_CYCLE).flat();
+const norm = (s?: string | null) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const OPTION_FILIERES: Record<string, string[]> = {
   "Gestion et Administration": [
     "Comptabilité et gestion d'entreprise", "Audit et contrôle de gestion", "Commerce international",
@@ -109,6 +110,79 @@ const OPTION_FILIERES: Record<string, string[]> = {
   ]
 };
 const OPTIONS = Object.keys(OPTION_FILIERES);
+
+const FILIERE_ALIASES: Record<string, string> = {
+  'grh': 'GRH et administration des entreprises',
+  'gestion des ressources humaines': 'GRH et administration des entreprises',
+  'gestion des ressources humaines (grh)': 'GRH et administration des entreprises',
+  'marketing et communication': "Marketing et communication d'entreprise",
+  'banque & finance': 'Banque et Assurance',
+  'banque et finance': 'Banque et Assurance',
+  'informatique': 'Génie informatique',
+  'informatique et technologie': 'Génie informatique',
+  'reseaux informatiques': 'Réseaux Informatiques',
+  'reseaux informaique': 'Réseaux Informatiques',
+  'reseaux et telecommunication': 'Réseaux Informatiques',
+  'telecommunication et fibre optique': 'Télécommunications et fibre optique',
+  'animation 2d, 3d': 'Animation 2D, 3D et motion design',
+  'animation 2d,3d': 'Animation 2D, 3D et motion design',
+  'robotique & i.a': 'Robotique et Intelligence Artificielle',
+  'robotique et ia': 'Robotique et Intelligence Artificielle',
+  'infographie': 'Infographie design graphique',
+  'genie infomatique': 'Génie informatique',
+  'cyber securite': 'Sécurité Informatique',
+  'maintenance industrielle': 'Maintenance et soudure industrielle',
+  'maintenance industielle': 'Maintenance et soudure industrielle',
+  'petrole et gaz': 'Maintenance du pétrole et du gaz',
+  'qualite hygene securite environnement (qhse)': 'QHSE',
+  'qualite hygiene securite environnement (qhse)': 'QHSE',
+  'btp architecture': 'Génie civil & Architecture',
+  'genie civil et architecture': 'Génie civil & Architecture',
+  'droit prive': 'Droit des affaires',
+  'droit': 'Droit des affaires'
+};
+
+function normaliserAcademiqueExcel(rawOption: string, rawFiliere: string, rawNiveau: string) {
+  let niveau = rawNiveau.trim();
+  const nNorm = norm(niveau);
+  for (const n of NIVEAUX) {
+    if (norm(n) === nNorm) { niveau = n; break; }
+  }
+
+  let filiere = rawFiliere.trim();
+  const fNorm = norm(filiere);
+  const aliasTarget = FILIERE_ALIASES[fNorm];
+  const targetNorm = aliasTarget ? norm(aliasTarget) : fNorm;
+
+  let optionTrouvee = '';
+  for (const [opt, filieres] of Object.entries(OPTION_FILIERES)) {
+    const match = filieres.find(f => norm(f) === targetNorm);
+    if (match) {
+      filiere = match;
+      optionTrouvee = opt;
+      break;
+    }
+  }
+
+  let option = rawOption.trim();
+  const oNorm = norm(option);
+  const OPTION_SHORT: Record<string, string> = {
+    'gestion': 'Gestion et Administration',
+    'droit': 'Droit privé et international',
+    'technologie': 'Technologie',
+    'industrie': 'Industrie'
+  };
+  if (optionTrouvee) {
+    option = optionTrouvee;
+  } else if (OPTION_SHORT[oNorm]) {
+    option = OPTION_SHORT[oNorm];
+  } else {
+    const exactOpt = OPTIONS.find(o => norm(o) === oNorm);
+    if (exactOpt) option = exactOpt;
+  }
+
+  return { option, filiere, niveau };
+}
 
 function genererUUID(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -190,10 +264,12 @@ export const EtudiantsPage: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const filieresList = useMemo(() => {
-    const list = etudiants.map(e => e.filiere).filter(Boolean);
-    return Array.from(new Set(list));
-  }, [etudiants]);
+  // Listes de filtres = EXACTEMENT celles du formulaire d'inscription (aucune valeur ajoutée depuis la base)
+  const niveauxList = NIVEAUX;
+  const optionsList = OPTIONS;
+  const filieresList = optionFilter
+    ? (OPTION_FILIERES[optionFilter] || [])
+    : Object.values(OPTION_FILIERES).flat();
 
   // Statistiques globales des documents et dossiers
   const docCounts = useMemo(() => {
@@ -235,26 +311,27 @@ export const EtudiantsPage: React.FC = () => {
   const filteredEtudiants = useMemo(() =>
     etudiants
       .filter(etudiant => {
-        const q = searchTerm.toLowerCase().trim();
+        const q = norm(searchTerm);
         const matchSearch = !q ||
-          etudiant.matricule.toLowerCase().includes(q) ||
-          etudiant.nom.toLowerCase().includes(q) ||
-          etudiant.prenom.toLowerCase().includes(q) ||
-          (etudiant.filiere && etudiant.filiere.toLowerCase().includes(q)) ||
-          (etudiant.option && etudiant.option.toLowerCase().includes(q)) ||
-          (etudiant.rentree && etudiant.rentree.toLowerCase().includes(q)) ||
-          (etudiant.type_etudiant && etudiant.type_etudiant.toLowerCase().includes(q)) ||
-          (etudiant.telephone && etudiant.telephone.toLowerCase().includes(q)) ||
-          (etudiant.email && etudiant.email.toLowerCase().includes(q));
+          norm(etudiant.matricule).includes(q) ||
+          norm(etudiant.nom).includes(q) ||
+          norm(etudiant.prenom).includes(q) ||
+          norm(etudiant.filiere).includes(q) ||
+          norm(etudiant.option).includes(q) ||
+          norm(etudiant.niveau).includes(q) ||
+          norm(etudiant.rentree).includes(q) ||
+          norm(etudiant.type_etudiant).includes(q) ||
+          norm(etudiant.telephone).includes(q) ||
+          norm(etudiant.email).includes(q);
 
         const matchVague = !vagueFilter || (
           vagueFilter === 'Soir'
             ? etudiant.vague?.toLowerCase().includes('soir')
             : (!etudiant.vague || etudiant.vague.toLowerCase().includes('jour'))
         );
-        const matchNiveau  = !niveauFilter  || etudiant.niveau === niveauFilter;
-        const matchOption  = !optionFilter  || etudiant.option === optionFilter;
-        const matchFiliere = !filiereFilter || etudiant.filiere === filiereFilter;
+        const matchNiveau  = !niveauFilter  || norm(etudiant.niveau) === norm(niveauFilter);
+        const matchOption  = !optionFilter  || norm(etudiant.option) === norm(optionFilter);
+        const matchFiliere = !filiereFilter || norm(etudiant.filiere) === norm(filiereFilter);
         const matchStatut  = !statutFilter  || (etudiant.statut || 'Inscrit') === statutFilter;
         const matchRentree = !rentreeFilter || (etudiant.rentree && etudiant.rentree.toUpperCase() === rentreeFilter.toUpperCase());
         const matchTypeEtudiant = !typeEtudiantFilter || (etudiant.type_etudiant && etudiant.type_etudiant.toUpperCase() === typeEtudiantFilter.toUpperCase());
@@ -450,9 +527,10 @@ export const EtudiantsPage: React.FC = () => {
         const matricule = getVal(row, ['matricule', 'numero matricule', 'numéro matricule']);
         const nom = getVal(row, ['nom', 'nom (s)', 'nom(s)']);
         const prenom = getVal(row, ['prenom', 'prénom', 'prenom (s)', 'prenom(s)']);
-        const filiere = getVal(row, ['filiere', 'filière', 'cursus']) || 'Génie Logiciel';
-        const niveau = getVal(row, ['niveau', 'niveau d\'etude', 'niveau d\'étude']) || 'Licence 1';
-        const option = getVal(row, ['option', 'domaine']);
+        const rawFiliere = getVal(row, ['filiere', 'filière']) || 'Génie logiciel';
+        const rawNiveau = getVal(row, ['niveau', 'niveau d\'etude', 'niveau d\'étude']) || 'Licence 1';
+        const rawOption = getVal(row, ['option', 'domaine', 'cursus / domaine d\'etude', 'cursus']);
+        const { option, filiere, niveau } = normaliserAcademiqueExcel(rawOption, rawFiliere, rawNiveau);
         const vague = getVal(row, ['vague', 'vague d\'etude']) || 'Jour';
         const sexe = getVal(row, ['sexe', 'genre']) || 'M';
         const dateNaissance = getVal(row, ['date de naissance', 'date_naissance', 'naissance']);
@@ -781,7 +859,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Tous</option>
-                {NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
+                {niveauxList.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
 
@@ -796,7 +874,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Toutes</option>
-                {OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                {optionsList.map(o => <option key={o} value={o}>{o}</option>)}
               </select>
             </div>
 
@@ -808,7 +886,7 @@ export const EtudiantsPage: React.FC = () => {
                 className="w-full p-2 text-xs rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface outline-none"
               >
                 <option value="">Toutes</option>
-                {(optionFilter && OPTION_FILIERES[optionFilter] ? OPTION_FILIERES[optionFilter] : filieresList).map(f => (
+                {filieresList.map(f => (
                   <option key={f} value={f}>{f}</option>
                 ))}
               </select>

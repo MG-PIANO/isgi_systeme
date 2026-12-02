@@ -1,11 +1,25 @@
 import { db, type Etudiant } from './db';
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from './supabaseClient';
+import { syncSettingsFromSupabase } from '../hooks/useSettings';
 
-export async function syncData(forcePull: boolean = false) {
-  if (!navigator.onLine) return;
+export interface SyncResult {
+  ok: boolean;
+  etudiantsCount?: number;
+  error?: string;
+}
 
+export async function syncData(forcePull: boolean = false): Promise<SyncResult> {
   try {
+    // 0. Purger localement toute fiche de démonstration MAT-2026* (@example.com)
+    const allLocalEtuds = await db.etudiants.toArray();
+    const demoIds = allLocalEtuds
+      .filter((e: any) => e.id && String(e.matricule || '').startsWith('MAT-') && String(e.email || '').endsWith('@example.com'))
+      .map((e: any) => e.id as string);
+    if (demoIds.length > 0) {
+      await db.etudiants.bulkDelete(demoIds);
+    }
+
     // 1. PUSH: Get all local changes where is_synced = 0
     const pendingEtudiants = await db.etudiants.where('is_synced').equals(0).toArray();
     const pendingPaiements = await db.paiements.where('is_synced').equals(0).toArray();
@@ -22,44 +36,96 @@ export async function syncData(forcePull: boolean = false) {
         index === self.findIndex((s) => s.matricule === student.matricule)
       );
 
-      const { error } = await supabase.from('etudiants').upsert(toPush, { onConflict: 'matricule' });
-      if (!error) {
-        for (const e of pendingEtudiants) {
-          if (e.id) await db.etudiants.update(e.id, { is_synced: 1 });
+      // Ne pas écraser une fiche plus récente déjà présente sur Supabase
+      const { data: remoteMeta, error: remoteMetaErr } = await supabase
+        .from('etudiants')
+        .select('id, matricule, last_modified_at');
+      if (remoteMetaErr) {
+        return { ok: false, error: remoteMetaErr.message || 'Serveur Supabase inaccessible' };
+      }
+
+      const remoteByMatricule = new Map<string, any>();
+      const remoteById = new Map<string, any>();
+      if (Array.isArray(remoteMeta)) {
+        for (const rm of remoteMeta) {
+          if (rm.matricule) remoteByMatricule.set(rm.matricule, rm);
+          if (rm.id) remoteById.set(rm.id, rm);
         }
-      } else {
-        console.error("Error pushing etudiants to Supabase:", error);
+      }
+
+      const stalePendingIds: string[] = [];
+      const filteredToPush = toPush.filter((student: any) => {
+        if (String(student.matricule || '').startsWith('MAT-') && String(student.email || '').endsWith('@example.com')) {
+          return false;
+        }
+        const remote = remoteById.get(student.id) || remoteByMatricule.get(student.matricule);
+        if (!remote || !remote.last_modified_at) return true;
+        const localTs = student.last_modified_at ? new Date(student.last_modified_at).getTime() : 0;
+        const remoteTs = new Date(remote.last_modified_at).getTime();
+        if (localTs > remoteTs) return true;
+        if (student.id) stalePendingIds.push(student.id);
+        return false;
+      });
+
+      for (const sid of stalePendingIds) {
+        await db.etudiants.update(sid, { is_synced: 1 });
+      }
+
+      if (filteredToPush.length > 0) {
+        const { error } = await supabase.from('etudiants').upsert(filteredToPush, { onConflict: 'matricule' });
+        if (!error) {
+          const pushedIds = new Set(filteredToPush.map((s: any) => s.id));
+          for (const e of pendingEtudiants) {
+            if (e.id && pushedIds.has(e.id)) await db.etudiants.update(e.id, { is_synced: 1 });
+          }
+        } else {
+          console.error("Error pushing etudiants to Supabase:", error);
+        }
       }
     }
 
     if (pendingPaiements.length > 0) {
-      const toPush = pendingPaiements.map(({ is_synced, deleted_at, ...rest }: any) => {
+      const { data: remotePIds } = await supabase.from('paiements').select('id');
+      const existingPSet = new Set(Array.isArray(remotePIds) ? remotePIds.map((r: any) => r.id) : []);
+      const alreadySyncedPIds: string[] = [];
+      const toPushP: any[] = [];
+
+      for (const item of pendingPaiements) {
+        const { is_synced, deleted_at, ...rest }: any = item;
+        if (rest.id && existingPSet.has(rest.id)) {
+          alreadySyncedPIds.push(rest.id);
+          continue;
+        }
         if (rest.montant) {
           rest.montant = Math.round(Number(rest.montant));
         }
         if (rest.id && rest.id.toString().length !== 36) {
           rest.id = uuidv4();
         }
-        return rest;
-      });
-      const { error } = await supabase.from('paiements').upsert(toPush);
-      if (!error) {
-        for (const p of pendingPaiements) {
-          if (p.id) await db.paiements.update(p.id, { is_synced: 1 });
+        toPushP.push(rest);
+      }
+
+      for (const pid of alreadySyncedPIds) {
+        await db.paiements.update(pid, { is_synced: 1 });
+      }
+
+      if (toPushP.length > 0) {
+        const { error } = await supabase.from('paiements').upsert(toPushP);
+        if (!error) {
+          for (const p of toPushP) {
+            if (p.id) await db.paiements.update(p.id, { is_synced: 1 });
+          }
+        } else {
+          console.error("Error pushing paiements to Supabase:", error);
         }
-      } else {
-        console.error("Error pushing paiements to Supabase:", error);
       }
     }
 
     // 2. PULL: Get latest changes from server
-    let lastSyncTime = '2000-01-01T00:00:00.000Z';
-    
+    let lastPaiementSyncTime = '2000-01-01T00:00:00.000Z';
     if (!forcePull) {
-      const lastEtudiant = await db.etudiants.orderBy('last_modified_at').last();
       const lastPaiement = await db.paiements.orderBy('last_modified_at').last();
-      if (lastEtudiant?.last_modified_at && lastEtudiant.last_modified_at > lastSyncTime) lastSyncTime = lastEtudiant.last_modified_at;
-      if (lastPaiement?.last_modified_at && lastPaiement.last_modified_at > lastSyncTime) lastSyncTime = lastPaiement.last_modified_at;
+      if (lastPaiement?.last_modified_at) lastPaiementSyncTime = lastPaiement.last_modified_at;
     }
 
     if (forcePull) {
@@ -67,21 +133,31 @@ export async function syncData(forcePull: boolean = false) {
       await db.paiements.where('is_synced').equals(1).delete();
     }
 
-    // Pull Etudiants
-    const { data: etudiantsData, error: etudiantsError } = forcePull 
-      ? await supabase.from('etudiants').select('*')
-      : await supabase.from('etudiants').select('*').gt('last_modified_at', lastSyncTime);
+    // Pull Etudiants (complet pour synchroniser les corrections et purger les suppressions)
+    const { data: etudiantsData, error: etudiantsError } = await supabase
+      .from('etudiants')
+      .select('*');
 
-    if (etudiantsData && !etudiantsError) {
-      for (const e of etudiantsData) {
-        await db.etudiants.put({ ...e, is_synced: 1 });
-      }
+    if (etudiantsError || !Array.isArray(etudiantsData)) {
+      return { ok: false, error: etudiantsError?.message || 'Erreur lors de la récupération des étudiants' };
+    }
+
+    const remoteIds = new Set(etudiantsData.map((e: any) => e.id));
+    const localEtuds = await db.etudiants.toArray();
+    const staleIds = localEtuds
+      .filter((e: any) => e.id && !remoteIds.has(e.id) && e.is_synced !== 0)
+      .map((e: any) => e.id as string);
+    if (staleIds.length > 0) {
+      await db.etudiants.bulkDelete(staleIds);
+    }
+    if (etudiantsData.length > 0) {
+      await db.etudiants.bulkPut(etudiantsData.map((e: any) => ({ ...e, is_synced: 1 })));
     }
 
     // Pull Paiements
     const { data: paiementsData, error: paiementsError } = forcePull
       ? await supabase.from('paiements').select('*')
-      : await supabase.from('paiements').select('*').gt('last_modified_at', lastSyncTime);
+      : await supabase.from('paiements').select('*').gt('last_modified_at', lastPaiementSyncTime);
 
     if (paiementsData && !paiementsError) {
       for (const p of paiementsData) {
@@ -121,8 +197,12 @@ export async function syncData(forcePull: boolean = false) {
     } catch {}
 
     try {
+      await syncSettingsFromSupabase();
       const { data: pubData } = await supabase.from('publications_academiques').select('*');
-      if (pubData && pubData.length > 0) await db.publications_academiques.bulkPut(pubData);
+      if (pubData && pubData.length > 0) {
+        const academicPubs = pubData.filter((p: any) => p.id !== 'config_isgi_settings');
+        if (academicPubs.length > 0) await db.publications_academiques.bulkPut(academicPubs);
+      }
     } catch {}
 
     try {
@@ -150,26 +230,21 @@ export async function syncData(forcePull: boolean = false) {
       if (presData && presData.length > 0) await db.user_presences.bulkPut(presData);
     } catch {}
 
-  } catch (error) {
+    return { ok: true, etudiantsCount: etudiantsData.length };
+  } catch (error: any) {
     console.error("Sync failed.", error);
+    return { ok: false, error: String(error?.message || error || 'Erreur de synchronisation') };
   }
 }
 
 export function autoSyncInit() {
   window.addEventListener('online', () => {
     console.log('App is back online. Starting auto-sync...');
-    syncData();
+    syncData(false);
   });
-  
-  if (navigator.onLine) {
-    console.log('App started online. Synchronizing...');
-    Promise.all([
-      db.etudiants.toCollection().modify({ is_synced: 0 }),
-      db.paiements.toCollection().modify({ is_synced: 0 })
-    ]).then(() => {
-      syncData(false);
-    });
-  }
+
+  console.log('App started. Synchronizing...');
+  syncData(false);
 }
 
 export async function createEtudiantLocal(data: Omit<Etudiant, 'id' | 'is_synced' | 'last_modified_at'>) {
