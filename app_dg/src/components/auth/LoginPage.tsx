@@ -5,7 +5,6 @@ import {
   LogIn, 
   Loader2, 
   AlertCircle, 
-  UserPlus, 
   ShieldCheck, 
   Eye, 
   EyeOff, 
@@ -13,7 +12,6 @@ import {
   Mail, 
   Building2
 } from 'lucide-react';
-import { RegisterModal } from './RegisterModal';
 import { supabase } from '../../db/supabaseClient';
 import { CampusLoginSelector } from './CampusLoginSelector';
 
@@ -25,7 +23,6 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,21 +215,6 @@ export function LoginPage() {
               </>
             )}
           </button>
-
-          {/* Création de compte */}
-          <div className="pt-2 border-t border-outline-variant/60 text-center">
-            <p className="text-xs text-on-surface-variant mb-2.5">
-              Nouvel administrateur ou cadre dirigeant ?
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsRegisterOpen(true)}
-              className="w-full py-2 px-4 bg-surface-container-lowest hover:bg-surface-container-high text-on-surface font-semibold rounded-xl border border-outline-variant transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4 text-primary" />
-              <span>Créer un compte Admin Principal</span>
-            </button>
-          </div>
         </form>
 
         {/* Footer légal */}
@@ -243,17 +225,6 @@ export function LoginPage() {
           </p>
         </div>
       </div>
-
-      {/* Modal d'enregistrement préconfiguré pour rôle admin_principal */}
-      <RegisterModal
-        isOpen={isRegisterOpen}
-        onClose={() => setIsRegisterOpen(false)}
-        defaultRole="admin_principal"
-        onRegisteredSuccess={(createdEmail) => {
-          setEmail(createdEmail);
-          setError('');
-        }}
-      />
     </div>
   );
 }

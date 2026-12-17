@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, Loader2, AlertCircle, UserPlus, Clock } from 'lucide-react';
-import { RegisterModal } from './RegisterModal';
+import { LogIn, Loader2, AlertCircle, Clock } from 'lucide-react';
 import { CampusLoginSelector } from './CampusLoginSelector';
 import { fetchComptableRolesMap, resolveComptableLevel } from '../../services/comptableRoleService';
 
@@ -13,7 +12,6 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,32 +195,8 @@ export function LoginPage() {
               <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
             </span>
           </button>
-
-          <div className="mt-6 pt-4 border-t border-outline-variant/60 text-center">
-            <p className="text-xs text-on-surface-variant mb-2.5">
-              Nouvel agent ou collaborateur ISGI ?
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsRegisterOpen(true)}
-              className="w-full py-2.5 px-4 bg-surface-container-high hover:bg-surface-container-highest text-primary font-medium rounded-xl border border-outline-variant transition-all flex items-center justify-center gap-2 text-sm shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Créer un compte utilisateur</span>
-            </button>
-          </div>
         </form>
       </div>
-
-      <RegisterModal
-        isOpen={isRegisterOpen}
-        onClose={() => setIsRegisterOpen(false)}
-        defaultRole="comptable_secondaire"
-        onRegisteredSuccess={(createdEmail) => {
-          setEmail(createdEmail);
-          setError('');
-        }}
-      />
     </div>
   );
 }

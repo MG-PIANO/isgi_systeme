@@ -502,15 +502,15 @@
 
                         <form id="create-user-form">
                             
-                            <!-- Sélecteur de Rôle (Les 10 Rôles Utilisateurs) -->
-                            <label class="form-label-custom">1. Sélectionner le Rôle / Fonction (10 Rôles)</label>
+                            <!-- Sélecteur de Rôle (Les Rôles Utilisateurs) -->
+                            <label class="form-label-custom">1. Sélectionner le Rôle / Fonction</label>
                             <div class="role-grid">
-                                <!-- 1. Admin Principal -->
-                                <div class="role-card active" data-role="admin_principal" onclick="selectRole('admin_principal')">
+                                <!-- 1. Admin -->
+                                <div class="role-card active" data-role="admin" onclick="selectRole('admin')">
                                     <div class="role-icon" style="background: #fee2e2; color: #b91c1c;">
                                         <i class="fa-solid fa-shield-halved"></i>
                                     </div>
-                                    <div class="role-title">Admin Principal</div>
+                                    <div class="role-title">Admin</div>
                                     <div class="role-subtitle">Direction</div>
                                 </div>
 
@@ -523,13 +523,22 @@
                                     <div class="role-subtitle">Académique</div>
                                 </div>
 
-                                <!-- 3. Comptable -->
-                                <div class="role-card" data-role="comptable" onclick="selectRole('comptable')">
+                                <!-- 3a. Comptable Principal -->
+                                <div class="role-card" data-role="comptable_principal" onclick="selectRole('comptable_principal')">
                                     <div class="role-icon" style="background: #dcfce7; color: #15803d;">
                                         <i class="fa-solid fa-calculator"></i>
                                     </div>
-                                    <div class="role-title">Comptable</div>
-                                    <div class="role-subtitle">Finances</div>
+                                    <div class="role-title">Comptable Principal</div>
+                                    <div class="role-subtitle">Multi-sites</div>
+                                </div>
+
+                                <!-- 3b. Comptable Secondaire -->
+                                <div class="role-card" data-role="comptable_secondaire" onclick="selectRole('comptable_secondaire')">
+                                    <div class="role-icon" style="background: #d1fae5; color: #047857;">
+                                        <i class="fa-solid fa-coins"></i>
+                                    </div>
+                                    <div class="role-title">Comptable Secondaire</div>
+                                    <div class="role-subtitle">Finances Site</div>
                                 </div>
 
                                 <!-- 4. Secrétariat -->
@@ -595,7 +604,7 @@
                                     <div class="role-subtitle">Parent d'élève</div>
                                 </div>
                             </div>
-                            <input type="hidden" id="selected-role" value="admin_principal">
+                            <input type="hidden" id="selected-role" value="admin">
 
                             <!-- Nom Complet -->
                             <div class="mb-3">
@@ -668,10 +677,12 @@
                             <i class="fa-solid fa-magnifying-glass position-absolute text-muted" style="left: 14px; top: 9px; font-size: 0.8rem;"></i>
                         </div>
                         <select id="role-filter" onchange="filterUsers()" class="form-select form-select-sm rounded-pill w-auto">
-                            <option value="all">Tous les rôles (10 rôles)</option>
-                            <option value="admin_principal">1. Admin Principal</option>
+                            <option value="all">Tous les rôles</option>
+                            <option value="admin">1. Admin</option>
                             <option value="dac">2. DAC</option>
-                            <option value="comptable">3. Comptable</option>
+                            <option value="comptable_principal">3a. Comptable Principal</option>
+                            <option value="comptable_secondaire">3b. Comptable Secondaire</option>
+                            <option value="comptable">3c. Comptable (Standard)</option>
                             <option value="secretariat">4. Secrétariat</option>
                             <option value="secretaire_dac">5. Secrétaire du DAC</option>
                             <option value="surveillant">6. Surveillant</option>
@@ -723,18 +734,22 @@
         });
 
         let allUsers = [];
+        let comptableRolesMap = {};
+        const ROLES_CONFIG_ID = 'config_isgi_comptable_roles';
 
-        // Dictionnaire exact des 10 rôles définis par l'utilisateur
+        // Dictionnaire des rôles utilisateurs
         const ROLE_CONFIG = {
-            // 1. Admin Principal
-            admin_principal: { label: 'Admin Principal', badge: 'badge-admin', color: '#b91c1c' },
-            admin: { label: 'Admin Principal', badge: 'badge-admin', color: '#b91c1c' },
+            // 1. Admin
+            admin: { label: 'Admin', badge: 'badge-admin', color: '#b91c1c' },
+            admin_principal: { label: 'Admin', badge: 'badge-admin', color: '#b91c1c' },
 
             // 2. DAC
             dac: { label: 'DAC', badge: 'badge-dac', color: '#0284c7' },
 
-            // 3. Comptable
-            comptable: { label: 'Comptable', badge: 'badge-comptable', color: '#15803d' },
+            // 3. Comptables (Principal & Secondaire)
+            comptable_principal: { label: 'Comptable Principal', badge: 'badge-comptable', color: '#15803d' },
+            comptable_secondaire: { label: 'Comptable Secondaire', badge: 'badge-comptable', color: '#047857' },
+            comptable: { label: 'Comptable Secondaire', badge: 'badge-comptable', color: '#15803d' },
 
             // 4. Secrétariat
             secretariat: { label: 'Secrétariat', badge: 'badge-secretariat', color: '#7e22ce' },
@@ -808,13 +823,66 @@
             return ROLE_CONFIG[role]?.color || '#1e40af';
         }
 
+        function getEffectiveRole(u) {
+            const rawRole = String(u?.role || '').trim();
+            if (rawRole === 'comptable_principal' || rawRole === 'comptable_secondaire') return rawRole;
+            if (rawRole === 'comptable') {
+                const emailKey = String(u?.email || '').trim().toLowerCase();
+                const mapped = comptableRolesMap[u?.id] || comptableRolesMap[emailKey];
+                if (mapped === 'comptable_principal' || mapped === 'comptable_secondaire') return mapped;
+                return 'comptable_secondaire';
+            }
+            return rawRole;
+        }
+
+        async function saveComptableRoleOverride(userId, email, targetRole) {
+            try {
+                const { data } = await supabaseClient
+                    .from('publications_academiques')
+                    .select('classe_id')
+                    .eq('id', ROLES_CONFIG_ID)
+                    .maybeSingle();
+                let currentMap = {};
+                if (data?.classe_id) {
+                    try { currentMap = JSON.parse(data.classe_id) || {}; } catch {}
+                }
+                const cleanEmail = String(email || '').trim().toLowerCase();
+                if (userId) currentMap[userId] = targetRole;
+                if (cleanEmail) currentMap[cleanEmail] = targetRole;
+                comptableRolesMap = currentMap;
+
+                await supabaseClient.from('publications_academiques').upsert({
+                    id: ROLES_CONFIG_ID,
+                    type: 'system_roles',
+                    classe_id: JSON.stringify(currentMap),
+                    annee_academique: 'SYSTEM',
+                    publie: true,
+                    publie_par: 'system',
+                    updated_at: new Date().toISOString()
+                });
+            } catch (err) {
+                console.warn('Avertissement sauvegarde rôle comptable:', err);
+            }
+        }
+
         // Charger les utilisateurs depuis Supabase
         async function loadUsers() {
             try {
-                const { data, error } = await supabaseClient
-                    .from('utilisateurs')
-                    .select('*')
-                    .order('date_creation', { ascending: false });
+                const [{ data, error }, rolesRes] = await Promise.all([
+                    supabaseClient
+                        .from('utilisateurs')
+                        .select('*')
+                        .order('date_creation', { ascending: false }),
+                    supabaseClient
+                        .from('publications_academiques')
+                        .select('classe_id')
+                        .eq('id', ROLES_CONFIG_ID)
+                        .maybeSingle()
+                ]);
+
+                if (rolesRes?.data?.classe_id) {
+                    try { comptableRolesMap = JSON.parse(rolesRes.data.classe_id) || {}; } catch {}
+                }
 
                 if (error) {
                     console.error('Erreur Supabase:', error);
@@ -847,8 +915,8 @@
             const adminRoles = ['admin_principal', 'admin', 'dac', 'secretaire_dac', 'secretaire du dac'];
             document.getElementById('stat-admin').innerText = allUsers.filter(u => adminRoles.includes(u.role)).length;
 
-            // Gestionnaires & Technique (comptable, secretariat, informaticien, informaticiens, surveillant)
-            const gestionRoles = ['comptable', 'secretariat', 'informaticien', 'informaticiens', 'surveillant'];
+            // Gestionnaires & Technique (comptable, comptable_principal, comptable_secondaire, secretariat, informaticien, informaticiens, surveillant)
+            const gestionRoles = ['comptable', 'comptable_principal', 'comptable_secondaire', 'secretariat', 'informaticien', 'informaticiens', 'surveillant'];
             document.getElementById('stat-gestion').innerText = allUsers.filter(u => gestionRoles.includes(u.role)).length;
 
             // Pédagogie & Apprenants (professeur, enseignant, etudiant, etudiants, tuteur)
@@ -862,14 +930,16 @@
             const role = document.getElementById('role-filter').value;
 
             const filtered = allUsers.filter(u => {
+                const effRole = getEffectiveRole(u);
                 const matchQuery = !query || 
                     (u.nom_complet && u.nom_complet.toLowerCase().includes(query)) ||
                     (u.email && u.email.toLowerCase().includes(query)) ||
-                    (u.role && u.role.toLowerCase().includes(query));
+                    (effRole && effRole.toLowerCase().includes(query));
                 
                 const matchRole = (role === 'all') || 
+                    (effRole === role) ||
                     (u.role === role) ||
-                    (role === 'admin_principal' && (u.role === 'admin' || u.role === 'admin_principal')) ||
+                    (role === 'admin' && (u.role === 'admin' || u.role === 'admin_principal')) ||
                     (role === 'secretaire_dac' && (u.role === 'secretaire du dac' || u.role === 'secretaire_dac')) ||
                     (role === 'informaticien' && (u.role === 'informaticiens' || u.role === 'informaticien')) ||
                     (role === 'professeur' && (u.role === 'enseignant' || u.role === 'professeur')) ||
@@ -899,7 +969,8 @@
             }
 
             tbody.innerHTML = users.map(u => {
-                const conf = ROLE_CONFIG[u.role] || { label: u.role, badge: 'badge-secondary', color: '#64748b' };
+                const effRole = getEffectiveRole(u);
+                const conf = ROLE_CONFIG[effRole] || ROLE_CONFIG[u.role] || { label: effRole || u.role, badge: 'badge-secondary', color: '#64748b' };
                 const dateStr = u.date_creation ? new Date(u.date_creation).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
                 
                 return `
@@ -1052,7 +1123,7 @@
                 }
 
                 // 2. Synchronisation dans la table 'utilisateurs'
-                const { error: dbError } = await supabaseClient
+                let { error: dbError } = await supabaseClient
                     .from('utilisateurs')
                     .upsert([{
                         id: userId,
@@ -1064,8 +1135,31 @@
                         derniere_connexion: new Date().toISOString()
                     }]);
 
+                if (dbError && (role === 'comptable_principal' || role === 'comptable_secondaire')) {
+                    const fallbackRes = await supabaseClient
+                        .from('utilisateurs')
+                        .upsert([{
+                            id: userId,
+                            email: email,
+                            nom_complet: nomComplet,
+                            role: 'comptable',
+                            statut: 'actif',
+                            date_creation: new Date().toISOString(),
+                            derniere_connexion: new Date().toISOString()
+                        }]);
+                    dbError = fallbackRes.error;
+                }
+
                 if (dbError) {
                     console.error('Erreur table utilisateurs:', dbError);
+                    showAlert(`Erreur d'enregistrement dans la table utilisateurs : ${dbError.message}`, 'danger');
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerHTML = `<i class="fa-solid fa-bolt"></i> Créer et Synchroniser dans Supabase`;
+                    return;
+                }
+
+                if (role === 'comptable_principal' || role === 'comptable_secondaire') {
+                    await saveComptableRoleOverride(userId, email, role);
                 }
 
                 // 3. Synchronisation dans la table 'user_presences' pour le Messenger
