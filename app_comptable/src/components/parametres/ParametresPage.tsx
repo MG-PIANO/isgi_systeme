@@ -89,6 +89,9 @@ export function ParametresPage() {
     if (!copy.coursDuSoir) {
       copy.coursDuSoir = { 'Licence 1': 300000, 'Licence 2': 350000, 'Licence 3': 400000 };
     }
+    if (!copy.boursier) {
+      copy.boursier = { 'Licence 1': 150000, 'Licence 2': 150000, 'Licence 3': 150000 };
+    }
     return {
       tarifs: copy,
       categoriesDepenses: [...settings.categoriesDepenses],
@@ -118,6 +121,9 @@ export function ParametresPage() {
     const copy = JSON.parse(JSON.stringify(settings.tarifs));
     if (!copy.coursDuSoir) {
       copy.coursDuSoir = { 'Licence 1': 300000, 'Licence 2': 350000, 'Licence 3': 400000 };
+    }
+    if (!copy.boursier) {
+      copy.boursier = { 'Licence 1': 150000, 'Licence 2': 150000, 'Licence 3': 150000 };
     }
     setFinancesForm(prev => ({
       tarifs: copy,
@@ -779,6 +785,65 @@ export function ParametresPage() {
                         </div>
                       </div>
                     </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* COÛT ANNUEL, ÉTUDIANTS BOURSIERS */}
+              <div className="pt-6">
+                <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 text-white text-center py-2.5 rounded-full font-bold mb-6 text-lg tracking-wide shadow-md flex items-center justify-center gap-2">
+                  <span>🎓</span> COÛT ANNUEL, ÉTUDIANTS BOURSIERS
+                </div>
+
+                <div className="bg-gradient-to-br from-emerald-50/60 to-teal-50/40 rounded-2xl p-6 border-2 border-emerald-200 shadow-sm">
+                  <p className="text-sm text-gray-700 mb-4 font-medium flex items-center gap-2">
+                    <span className="text-emerald-700 font-bold">ℹ️ Information :</span>
+                    Ces tarifs s&apos;appliquent automatiquement aux étudiants boursiers (par défaut 150 000 FCFA / an, modifiable par niveau à tout moment et synchronisé sur toutes les applications).
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {([
+                      { key: 'Licence 1', label: '1ère Année (L1)' },
+                      { key: 'Licence 2', label: '2ème Année (L2)' },
+                      { key: 'Licence 3', label: '3ème Année (L3)' }
+                    ] as const).map((lvl) => {
+                      const val = financesForm.tarifs.boursier?.[lvl.key] ?? 150000;
+                      return (
+                        <div key={lvl.key} className="bg-white rounded-xl p-5 border border-emerald-200 shadow-sm hover:shadow-md transition-shadow">
+                          <div className="flex items-center justify-between mb-3">
+                            <span className="font-bold text-gray-900 text-base">{lvl.label}</span>
+                            <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-full">Boursier</span>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-xs font-medium text-gray-500">Coût Annuel de la formation :</label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                value={val}
+                                onChange={e => {
+                                  const nextVal = parseInt(e.target.value) || 0;
+                                  updateFinancesAndSave(prev => ({
+                                    ...prev,
+                                    tarifs: {
+                                      ...prev.tarifs,
+                                      boursier: {
+                                        ...(prev.tarifs.boursier || { 'Licence 1': 150000, 'Licence 2': 150000, 'Licence 3': 150000 }),
+                                        [lvl.key]: nextVal
+                                      }
+                                    }
+                                  }));
+                                }}
+                                className="flex-1 rounded-md border-gray-300 p-2 border font-bold text-gray-900 text-right focus:border-emerald-500 focus:ring-emerald-500 text-lg"
+                              />
+                              <span className="text-gray-500 font-semibold text-sm">FCFA</span>
+                            </div>
+                            <div className="text-xs text-emerald-700 bg-emerald-50 p-2 rounded-md font-medium">
+                              Mensualité estimée : {Math.round(val / 10).toLocaleString()} F / mois
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

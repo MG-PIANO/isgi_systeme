@@ -29,6 +29,22 @@ export function getAnnualCost(etudiant: Etudiant): number {
   const cycle_formation = (etudiant.cycle_formation || '').toLowerCase().trim();
   const vague = (etudiant.vague || (etudiant as any).session_cours || '').toLowerCase().trim();
   const isSoir = vague.includes('soir');
+  const typeEtudiant = (etudiant.type_etudiant || '').toLowerCase().trim();
+  const isBoursier = typeEtudiant.includes('bours');
+
+  if (cycle_formation.includes('france')) return tarifs.cycleInternational.france || 2300000;
+  if (cycle_formation.includes('londre')) return tarifs.cycleInternational.londres[niveau] || 800000;
+
+  // Si l'étudiant est boursier (BOURSE / Boursier / BOURSIER)
+  if (isBoursier) {
+    if (tarifs.boursier && tarifs.boursier[niveau] !== undefined) {
+      return tarifs.boursier[niveau];
+    }
+    if (niveau.includes('1')) return tarifs.boursier?.['Licence 1'] ?? 150000;
+    if (niveau.includes('2')) return tarifs.boursier?.['Licence 2'] ?? 150000;
+    if (niveau.includes('3')) return tarifs.boursier?.['Licence 3'] ?? 150000;
+    return tarifs.boursier?.['Licence 1'] ?? 150000;
+  }
 
   // Si l'étudiant est inscrit aux Cours du Soir
   if (isSoir) {
@@ -43,9 +59,6 @@ export function getAnnualCost(etudiant: Etudiant): number {
   }
 
   const isIndustrie = option.includes('industrie');
-
-  if (cycle_formation.includes('france')) return tarifs.cycleInternational.france || 2300000;
-  if (cycle_formation.includes('londre')) return tarifs.cycleInternational.londres[niveau] || 800000;
 
   if (isIndustrie) {
     if (tarifs.cycleLocal.industrie[niveau] !== undefined) return tarifs.cycleLocal.industrie[niveau];

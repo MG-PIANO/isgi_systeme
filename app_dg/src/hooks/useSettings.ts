@@ -41,6 +41,7 @@ export interface Tarifs {
     londres: Record<string, number>;
   };
   coursDuSoir: Record<string, number>;
+  boursier: Record<string, number>;
 }
 
 export interface AppSettings {
@@ -111,6 +112,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
       'Licence 1': 300000,
       'Licence 2': 350000,
       'Licence 3': 400000
+    },
+    boursier: {
+      'Licence 1': 150000,
+      'Licence 2': 150000,
+      'Licence 3': 150000
     }
   },
   categoriesDepenses: [
@@ -193,6 +199,10 @@ export function mergeSettings(parsed: any): AppSettings {
       coursDuSoir: {
         ...DEFAULT_SETTINGS.tarifs.coursDuSoir,
         ...(parsedTarifs.coursDuSoir || {})
+      },
+      boursier: {
+        ...DEFAULT_SETTINGS.tarifs.boursier,
+        ...(parsedTarifs.boursier || {})
       }
     }
   };
